@@ -6,13 +6,25 @@ sealed class NebulaPalette : IDisposable
     ClrRuntime? runtime;
     LegacyDacTrust? legacyTrust;
     public record Shade(string Body,string Shadow,string Visor);
+    // BepInEx can load a metadata-only copy before the running assembly.
+    // As with SNR, select one initialized owner; never guess between live copies.
+    internal static ClrModule? LiveModule(ClrRuntime active,string typeName,string fieldName)
+    {
+        var domain=active.AppDomains.First();
+        var owners=active.EnumerateModules().Where(module=>{
+            var field=module.GetTypeByName(typeName)?.GetStaticFieldByName(fieldName);
+            return field!=null&&field.IsInitialized(domain)&&field.GetAddress(domain)!=0&&!field.ReadObject(domain).IsNull;
+        }).ToArray();
+        if(owners.Length>1)throw new IOException("Nebula live module ambiguous");
+        return owners.SingleOrDefault();
+    }
     public HashSet<int> MadmateCollateralDeaths(IReadOnlySet<int> candidates)=>NebulaDeathTiming.Read(runtime??throw new IOException("Death timing runtime unavailable"),candidates);
     // Read only the public meeting-end event identity. Do not inspect role,
     // killer, target masks or positional data from the statistics history.
     public int? CompletedMeetings()
     {
         if(runtime==null)return null;
-        var type=runtime.EnumerateModules().Select(m=>m.GetTypeByName("Nebula.Game.NebulaGameManager")).FirstOrDefault(t=>t!=null);
+        var type=LiveModule(runtime,"Nebula.Game.NebulaGameManager","instance")?.GetTypeByName("Nebula.Game.NebulaGameManager");
         if(type==null)return null;
         var manager=type.GetStaticFieldByName("instance")!.ReadObject(runtime.AppDomains.First());
         if(manager.IsNull)return null;
@@ -54,7 +66,7 @@ sealed class NebulaPalette : IDisposable
     public Dictionary<int,Shade> Read(int processId)
     {
         Prepare(processId);var active=runtime!;
-        var type=active.EnumerateModules().Select(m=>m.GetTypeByName("Nebula.Modules.Cosmetics.DynamicPalette")).FirstOrDefault(t=>t!=null);
+        var type=LiveModule(active,"Nebula.Modules.Cosmetics.DynamicPalette","PlayerColors")?.GetTypeByName("Nebula.Modules.Cosmetics.DynamicPalette");
         if(type==null)throw new IOException("Nebula palette is not loaded");
         var domain=active.AppDomains.First();
         var body=type.GetStaticFieldByName("PlayerColors")!.ReadObject(domain).AsArray();

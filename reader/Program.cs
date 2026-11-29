@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
+if(args.Length==1&&(args[0]=="--settings-protect"||args[0]=="--settings-unprotect")){Environment.ExitCode=SettingsProtection.Run(args[0]=="--settings-protect");return;}
+
 if (args.Contains("--self-test")) { ReaderSelfTest.Run(); return; }
 
 // External, read-only capture. This process never injects code, writes memory,

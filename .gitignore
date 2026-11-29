@@ -37,3 +37,11 @@ test/reader-snr-state/obj/
 
 __pycache__/
 *.py[cod]
+launcher/bin/
+launcher/obj/
+launcher/release/
+scripts/Archive/bin/
+scripts/Archive/obj/
+test-support/bootstrap-fixture/bin/
+test-support/bootstrap-fixture/obj/
+test-support/bootstrap-fixture/release/

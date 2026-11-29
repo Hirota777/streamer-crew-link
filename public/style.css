@@ -44,11 +44,11 @@ body.overlay.overlay-preview{overflow:auto!important}
 .unlink-button{display:block;margin-top:6px;padding:3px 7px;font-size:10px;background:transparent;color:#f1aca7;border:1px solid #78504e;border-radius:4px}.unlink-button:hover{background:#49302f}.unlink-button:disabled{opacity:.45}
 
 @keyframes crew-speaking-hop{0%,100%{transform:translateY(0)}50%{transform:translateY(calc(var(--motion-height,6.4px)*-1))}}
-.bounce-speaking>.crew-item.speaking>.character,.bounce-speaking>.crew-item.speaking>.avatar-wrap{animation:crew-speaking-hop .48s ease-in-out infinite}
+.bounce-speaking>.crew-item.speaking>.avatar-wrap{animation:crew-speaking-hop .48s ease-in-out infinite}
 .crew-row.hide-character>.crew-item>.character{display:none}
 .crew-row.hide-character:not(.vertical)>.crew-item{width:var(--crew-size,80px)}
 .crew-row.hide-character.color-background:not(.vertical)>.crew-item{width:calc(var(--crew-size,80px) + 16px)}
-@media(prefers-reduced-motion:reduce){.bounce-speaking>.crew-item.speaking>.character,.bounce-speaking>.crew-item.speaking>.avatar-wrap{animation:none}}
+@media(prefers-reduced-motion:reduce){.bounce-speaking>.crew-item.speaking>.avatar-wrap{animation:none}}
 
 /* Game-only mode uses one crew image as the main icon, with no Discord avatar. */
 .source-option{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:12px 18px}.source-option select{width:auto;min-width:220px}.source-option small{color:#9dabb8}
@@ -211,3 +211,6 @@ body.overlay.overlay-preview{overflow:auto!important}
 .shell .member-heading-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;max-width:100%}.shell .member-heading-actions .member-filter-bar{padding:0}.shell #mapping>.panel>.panel-heading{flex-wrap:wrap}
 
 .shell .member-visibility{font-size:10px;white-space:nowrap;color:var(--muted)}.shell .member-visibility.is-visible{color:var(--accent)}.shell #mapping th:nth-child(1){width:23%}.shell #mapping th:nth-child(2){width:31%}.shell #mapping th:nth-child(3){width:22%}.shell #mapping th:nth-child(4){width:9%}.shell #mapping th:nth-child(5){width:15%}
+
+.member-registered{color:var(--accent);font-size:12px;flex:1;padding:8px 0}
+#settings-password-error{color:#f2a6a6}

@@ -180,11 +180,11 @@ function table(){
     else{
     const none=document.createElement('option');none.value='';none.textContent=link?'対応づけを解除':'参加者を選択';select.append(none);
     const members=[...state.discord.members];if(link&&!members.some(m=>m.id===link.discordId))members.push({id:link.discordId,name:(link.label||link.gameName||'保存済み参加者')+'（通話に不在）'});
-    for(const member of members){const option=document.createElement('option');option.value=member.id;option.textContent=member.name;select.append(option);}}select.value=link?.discordId||'';select.disabled=demo;
-    const memberCell=document.createElement('td'),memberField=document.createElement('div');memberField.className='member-field';memberField.append(select);memberCell.append(memberField);tr.append(memberCell);
+    for(const member of members){const option=document.createElement('option');option.value=member.id;option.textContent=member.name;select.append(option);}}select.value=streamkit?'':link?.discordId||'';select.disabled=demo;select.hidden=streamkit&&!!link;
+    const memberCell=document.createElement('td'),memberField=document.createElement('div');memberField.className='member-field';memberField.append(select);if(streamkit&&link){const registered=document.createElement('span');registered.className='member-registered';registered.textContent='登録済み';memberField.append(registered);}memberCell.append(memberField);tr.append(memberCell);
     function unlink(){draft=draft.filter(l=>l.gameKey!==key);edited();table();toast('対応づけを解除しました。自動保存します。');}
     if(link){const remove=document.createElement('button');remove.type='button';remove.className='unlink-button';remove.textContent='解除';remove.setAttribute('aria-label',displayName+'の対応づけを解除');remove.disabled=demo;remove.onclick=unlink;memberField.append(remove);}
-    const label=document.createElement('input');label.value=link?.label||'';label.placeholder='Discord名を使用';label.maxLength=80;label.disabled=demo||!select.value;label.setAttribute('aria-label',displayName+'の配信用の名前');const labelCell=document.createElement('td');labelCell.append(label);tr.append(labelCell);
+    const label=document.createElement('input');label.value=link?.label||'';label.placeholder='Discord名を使用';label.maxLength=80;label.disabled=demo||!(link||select.value);label.setAttribute('aria-label',displayName+'の配信用の名前');const labelCell=document.createElement('td');labelCell.append(label);tr.append(labelCell);
     const visible=document.createElement('span');visible.className='member-visibility';visible.dataset.gameKey=key;visible.setAttribute('aria-label',displayName+'の表示状態');const visibleCell=document.createElement('td');visibleCell.append(visible);tr.append(visibleCell);
     function ensure(){let item=draft.find(l=>l.gameKey===key);if(!item){item={gameKey:key,gameName:player?.name||'',discordId:select.value,label:label.value,visible:true};draft.push(item);}if(player)item.gameName=player.name;return item;}
     select.onchange=()=>{
@@ -195,7 +195,7 @@ function table(){
       if(!select.value){unlink();return;}ensure().discordId=select.value;
       label.disabled=demo||!select.value;detail.textContent=select.value?'対応づけ済み':'Discord参加者を選択';edited();table();
     };
-    label.oninput=event=>{if(select.value){ensure().label=label.value;edited(event.isComposing);}};label.addEventListener('compositionend',()=>{memberComposing=false;scheduleMemberSave();});label.addEventListener('blur',()=>{memberComposing=false;scheduleMemberSave();});
+    label.oninput=event=>{if(link||select.value){ensure().label=label.value;edited(event.isComposing);}};label.addEventListener('compositionend',()=>{memberComposing=false;scheduleMemberSave();});label.addEventListener('blur',()=>{memberComposing=false;scheduleMemberSave();});
     const controls=document.createElement('td');if(link){const order=document.createElement('span');order.className='order-number';order.textContent=String(draft.findIndex(l=>l.gameKey===key)+1);controls.append(order);}
     for(const [text,offset]of [['↑',-1],['↓',1]]){const button=document.createElement('button');button.textContent=text;button.className='order-button';button.setAttribute('aria-label',displayName+(offset<0?'を前へ':'を後ろへ'));const index=draft.findIndex(l=>l.gameKey===key);button.disabled=demo||index<0||index+offset<0||index+offset>=draft.length;button.onclick=()=>{[draft[index],draft[index+offset]]=[draft[index+offset],draft[index]];edited();table();};controls.append(button);}tr.append(controls);return tr;
   }));updateMemberVisibility();
@@ -233,7 +233,7 @@ function receive(next){
   $('#unresolved').hidden=true;
   const key=JSON.stringify([next.mode,next.game.players,next.game.displayPlayers.map(p=>p.key),next.discord.members.map(m=>({id:m.id,name:m.name})),next.preset.id,next.preset.streamkitUrl,draft]);
   if(key!==lastKey&&(changed||modeChanged||(!memberDragKey&&!document.querySelector('#mapping-rows :focus')))){table();lastKey=key;}
-  updateMemberVisibility();renderPreview();updateSaveState();if(dirty&&!memberSaving&&!memberSaveError)scheduleMemberSave();
+  updateMemberVisibility();renderPreview();updateSaveState();if(dirty&&!memberSaving&&!memberSaveError)scheduleMemberSave();window.crewLinkBootstrapReady=true;
 }
 async function toggleDemo(){if(dirty||memberSaving||settingsDirty||streamkitDirty||streamkitSaving||saving){toast('変更を保存するか、元に戻してから切り替えてください。');return;}try{receive(await post('/api/demo',{enabled:state.mode!=='demo'}));}catch(error){toast(error.message);}}
 async function copyUrl(){try{if(window.crewLink?.copyOverlayUrl)await window.crewLink.copyOverlayUrl();else await navigator.clipboard.writeText(state.overlayUrl);toast('OBS用URLをコピーしました。');}catch{toast('URL欄を選択してコピーしてください。');$('#overlay-url').focus();$('#overlay-url').select();}}

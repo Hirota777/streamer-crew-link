@@ -1,0 +1,9 @@
+const expected=new URL(location.href).searchParams.get('layout'),background=document.querySelector('#background'),foreground=document.querySelector('#foreground'),items=new Map();
+const position=(el,g)=>{el.style.left=g.x+'px';el.style.top=g.y+'px';el.style.width=g.width+'px';el.style.height=g.height+'px';};
+const images=new Map();function preload(url){if(!images.has(url)){const image=new Image();image.src=url;images.set(url,image.decode().catch(()=>{}));if(images.size>150)images.delete(images.keys().next().value);}return images.get(url);}
+function graphic(parent,kind,value){let el=parent.querySelector('.'+kind);if(!value){el?.remove();return;}if(!el){el=document.createElement('div');el.className='graphic '+kind;parent.append(el);}position(el,value);if(el.nextImage!==value.image){el.nextImage=value.image;preload(value.image).then(()=>{if(el.isConnected&&el.nextImage===value.image)el.style.backgroundImage=`url("${value.image}")`;});}}
+export function receiveLayer(state){if(!state||state.layoutRevision!==expected)return;document.body.style.width=state.width+'px';document.body.style.height=state.height+'px';foreground.style.left=(state.axis==='x'?state.planeWidth:0)+'px';foreground.style.top=(state.axis==='y'?state.planeHeight:0)+'px';
+ const keep=new Set();for(const g of state.graphics){keep.add(g.key);let pair=items.get(g.key);if(!pair){const back=document.createElement('div'),front=document.createElement('div');back.className=front.className='row';background.append(back);foreground.append(front);pair={back,front};items.set(g.key,pair);}position(pair.back,g);position(pair.front,g);pair.back.style.background=g.color;graphic(pair.front,'crew',g.crew);graphic(pair.front,'badge',g.badge);}
+ for(const [key,pair]of items)if(!keep.has(key)){pair.back.remove();pair.front.remove();items.delete(key);}
+}
+const events=new EventSource('/api/obs/layer-events');events.onmessage=e=>{try{receiveLayer(JSON.parse(e.data));}catch{}};events.onerror=()=>{};

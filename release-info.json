@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "version": "1.2.0",
+  "minLauncher": 1,
+  "changes": [
+    "MSI・ZIPのどちらから導入しても、以降はアプリ内からZIPで更新できます。",
+    "更新ZIPを別フォルダーで検証し、起動を確認できなければ旧版へ戻します。",
+    "更新内容と必要な操作を更新前に表示し、更新後の確認状態も保存します。",
+    "ゲーム中の生死・色・人数の変化を、Discord表示のCSSを書き換えずに反映する描画方式へ変更しました。",
+    "設定一式の書き出しをWindowsユーザーに紐づくパスワード不要の暗号化に変更し、登録済みDiscordユーザーIDを画面で非表示にしました。",
+    "OBSの表示グループ削除後の復旧、複数シーンへの作成、手動非表示の保持、グループ内の対象ソース認識を修正しました。",
+    "Nebulaの死亡種別が未確定の間の表示保留と、動作中のMODデータの選択をSNRと同じ方針に修正しました。"
+  ],
+  "actions": [
+    {
+      "id": "finish-streaming",
+      "since": "1.2.0",
+      "phase": "before",
+      "required": true,
+      "title": "配信を終えてから更新してください",
+      "description": "更新では配信補助アプリを一度終了します。Among UsとDiscordは終了しません。未保存の編集は先に保存してください。"
+    },
+    {
+      "id": "reload-obs-stop-protocol",
+      "since": "1.1.9",
+      "phase": "after",
+      "required": true,
+      "title": "OBSスクリプトを再読み込みしてください",
+      "description": "OBSの「ツール → スクリプト」で streamer-crew-link.lua を選び、再読み込みしてください。停止通知の処理をOBS側へ反映するために必要です。"
+    },
+    {
+      "id": "zip-update-transition",
+      "since": "1.2.0",
+      "phase": "after",
+      "required": false,
+      "title": "今後はアプリ内から更新できます",
+      "description": "MSI版・ZIP版とも「更新する → 終了して更新」を使えます。起動には配布フォルダー直下の Streamer crew link.exe または既存のショートカットを使ってください。"
+    },
+    {
+      "id": "stable-obs-layer",
+      "since": "1.2.0",
+      "phase": "after",
+      "required": true,
+      "title": "OBSの表示グループを更新してください",
+      "description": "アプリでOBS連携を開始してから、現在の連携フォルダーのstreamer-crew-link.luaを再読み込みし、対象ソースがあるシーンで「配信表示を作成」を実行してください。生成された「Streamer crew link 表示」グループで位置・拡大を調整します。非表示になった連携元のソースは残してください。クルーの発言連動は廃止し、Discord画像の発言表示は維持します。"
+    }
+  ]
+}

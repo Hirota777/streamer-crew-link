@@ -18,7 +18,7 @@ test('ハートビート失敗後に2秒で最新の設定・死亡・URLを再�
  const latest=state('updated');latest.game.displayPlayers[0].lifeState='dead';latest.preset.settings.size=120;latest.preset.streamkitUrl=latest.preset.streamkitUrl.replace('234567890123456789','456789012345678901');bridge.update(latest);
  block('');t.mock.timers.tick(1999);assert.equal(bridge.enabled,false);t.mock.timers.tick(1);
  assert.equal(bridge.enabled,true);assert.equal(bridge.view().recovering,false);assert.equal(bridge.view().error,'');assert.equal(bridge.view().retryAttempts,0);
- assert.equal(read('streamkit-style.json').url,latest.preset.streamkitUrl);assert.match(read('streamkit-style.json').css,/120px/);assert.match(read('streamkit-style.json').css,/data:image\/svg/);assert.equal(read('streamkit-status.json').active,true);
+ assert.equal(read('streamkit-style.json').url,latest.preset.streamkitUrl);assert.match(read('streamkit-style.json').css,/120px/);assert.match(read('streamkit-style.json').layerState.graphics[0].badge.image,/data:image\/svg/);assert.equal(read('streamkit-status.json').active,true);
  const count=writes.filter(n=>n==='streamkit-style.json').length;bridge.update(latest);bridge.status();t.mock.timers.tick(30000);assert.equal(writes.filter(n=>n==='streamkit-style.json').length,count,'復旧後に同じ表示を書き直さない');
 }));
 test('連続失敗は2秒・5秒・10秒・以降30秒で再試行し、状態配信や保存で待機をリセットしない',t=>fixture(t,({bridge,block})=>{
@@ -56,7 +56,7 @@ test('デモ中の自動復旧は実ゲームの最新情報を使い、デモ�
   app.obsExport.retryDelays=[100];const write=app.obsExport.write.bind(app.obsExport);app.obsExport.write=()=>{throw Error('locked');};app.obsExport.status();app.obsExport.write=write;
   await post('/api/demo',{enabled:true});const live=state().game.displayPlayers;live[0].lifeState='dead';app.ingestGame({scene:'Lobby',players:live});
   for(let i=0;i<50&&!app.obsExport.enabled;i++)await new Promise(r=>setTimeout(r,10));
-  assert.equal(app.obsExport.enabled,true);assert.equal(app.obsExport.view().present,1);const generated=JSON.parse(readFileSync(path.join(app.obsExport.directory,'streamkit-style.json'),'utf8'));assert.match(generated.css,/data:image\/svg/);assert.doesNotMatch(generated.css,/demo-game/);
+  assert.equal(app.obsExport.enabled,true);assert.equal(app.obsExport.view().present,1);const generated=JSON.parse(readFileSync(path.join(app.obsExport.directory,'streamkit-style.json'),'utf8'));assert.match(generated.layerState.graphics[0].badge.image,/data:image\/svg/);assert.doesNotMatch(generated.css,/demo-game/);
   app.obsExport.write=()=>{throw Error('locked');};app.obsExport.status();app.obsExport.write=write;
   const value=app.store.exportSettings(),preview=await post('/api/settings/import-preview',{value});await post('/api/settings/import',{value,baseFingerprint:preview.baseFingerprint});await new Promise(r=>setTimeout(r,150));assert.equal(app.obsExport.requested,false);assert.equal(app.obsExport.enabled,false);
  }finally{app.shutdown();rmSync(directory,{recursive:true,force:true});}

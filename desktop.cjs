@@ -10,7 +10,8 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
  app.whenReady().then(async()=>{
   try{
    if(!app.isPackaged&&!process.env.STREAMER_CREW_LINK_PROFILE)throw Error('開発実行には専用のSTREAMER_CREW_LINK_PROFILEを指定してください。');
-   let fresh=false;if(app.isPackaged&&!process.env.STREAMER_CREW_LINK_PROFILE){const {prepareFreshRelease}=await import(pathToFileURL(path.join(__dirname,'lib','fresh-release.mjs')).href);fresh=await prepareFreshRelease(app.getPath('appData'),{legacyInstallDirectory:path.resolve(base).toLowerCase()===path.resolve(process.env.LOCALAPPDATA??'','Programs',productName).toLowerCase()?base:null,confirmReset:async()=>{const choice=await dialog.showMessageBox({type:'warning',title:'初期状態で開始',message:'この版は以前の設定を引き継ぎません。',detail:'旧公開版とStreamkit検証版の設定・対応づけ・URL登録・保存認証・更新キャッシュ・連携出力を削除します。OBSのシーンや、このアプリ以外のファイルは削除しません。',buttons:['削除して開始','終了'],defaultId:1,cancelId:1,noLink:true});return choice.response===0;}});}
+   const hadSettings=fs.existsSync(path.join(data,'settings.bin'))||fs.existsSync(path.join(data,'settings.json'));
+   let fresh=false;if(app.isPackaged&&!process.env.STREAMER_CREW_LINK_PROFILE){const {prepareFreshRelease}=await import(pathToFileURL(path.join(__dirname,'lib','fresh-release.mjs')).href);fresh=await prepareFreshRelease(app.getPath('appData'),{legacyInstallDirectory:path.resolve(process.env.STREAMER_CREW_LINK_INSTALL_ROOT??base).toLowerCase()===path.resolve(process.env.LOCALAPPDATA??'','Programs',productName).toLowerCase()?(process.env.STREAMER_CREW_LINK_INSTALL_ROOT??base):null,confirmReset:async()=>{const choice=await dialog.showMessageBox({type:'warning',title:'初期状態で開始',message:'この版は以前の設定を引き継ぎません。',detail:'旧公開版とStreamkit検証版の設定・対応づけ・URL登録・保存認証・更新キャッシュ・連携出力を削除します。OBSのシーンや、このアプリ以外のファイルは削除しません。',buttons:['削除して開始','終了'],defaultId:1,cancelId:1,noLink:true});return choice.response===0;}});}
    const {createApp}=await import(pathToFileURL(path.join(__dirname,'server.mjs')).href);
    const settingsCipher={available:()=>safeStorage.isAsyncEncryptionAvailable(),encrypt:plain=>safeStorage.encryptStringAsync(plain),decrypt:async bytes=>(await safeStorage.decryptStringAsync(bytes)).result};
    const {createNativeSpriteEncoder}=await import(pathToFileURL(path.join(__dirname,'lib','obs-style.mjs')).href);
@@ -21,7 +22,7 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
    await new Promise((resolve,reject)=>{local.server.once('error',reject);local.server.listen(37891,'127.0.0.1',resolve);});
    const {startReader}=await import(pathToFileURL(path.join(__dirname,'lib','reader.mjs')).href);
    stopReader=startReader(app.isPackaged?path.join(process.resourcesPath,'reader'):path.join(__dirname,'reader','release'),local.ingestGame,local.setReaderStatus);
-   const updateMenu=await require('./lib/desktop-updates.cjs').setupUpdates({app,ipcMain,dialog,shell,Menu,data,base,address,getWindow:()=>win});
+   const updateMenu=await require('./lib/desktop-updates.cjs').setupUpdates({app,ipcMain,dialog,shell,Menu,data,base,address,getWindow:()=>win,hadSettings});
    Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'アプリ',submenu:[{label:'クルーのみ表示を別画面で開く',click:()=>openOverlay()},{label:'ライセンス',click:()=>openLegal(address+'/licenses')},{type:'separator'},...updateMenu,{type:'separator'},{label:'終了',role:'quit'}]},{label:'表示',submenu:[{role:'reload'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'}]}]));
    ipcMain.handle('crew-link:copy-overlay-url',async event=>{
     if(!win||event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||new URL(event.senderFrame.url).origin!==address||new URL(event.senderFrame.url).pathname!=='/')throw Error('コピーを実行できません。');
@@ -38,12 +39,13 @@ if(!app.requestSingleInstanceLock()){app.quit();}else{
     const error=await shell.openPath(local.obsExport.directory);if(error)throw Error('フォルダーを開けません。');
    });
    function trustedMain(event){if(!win||event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||new URL(event.senderFrame.url).origin!==address||new URL(event.senderFrame.url).pathname!=='/')throw Error('この画面では操作できません。');}
-   require('./lib/desktop-settings-transfer.cjs').setupSettingsTransfer({ipcMain,dialog,getWindow:()=>win,store:local.store,isTrusted:trustedMain,documents:()=>app.getPath('documents')});
+   require('./lib/desktop-settings-transfer.cjs').setupSettingsTransfer({ipcMain,dialog,getWindow:()=>win,store:local.store,isTrusted:trustedMain,documents:()=>app.getPath('documents'),windowsCipher:require('./lib/windows-settings-export.cjs').createWindowsSettingsCipher(path.join(app.isPackaged?path.join(process.resourcesPath,'reader'):path.join(__dirname,'reader','release'),'CrewLink.Reader.exe'))});
    ipcMain.handle('crew-link:copy-obs-script',event=>{trustedMain(event);const file=path.join(local.obsExport.directory,'streamer-crew-link.lua');if(!fs.existsSync(file))throw Error('先にOBS連携を開始してください。');clipboard.writeText(file);});
    ipcMain.handle('crew-link:export-preset',async(event,body)=>{trustedMain(event);const value=local.store.exportPreset(body?.kind,body?.id);const name=value.preset.name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').slice(0,60);const result=await dialog.showSaveDialog(win,{title:'プリセットを書き出し',defaultPath:path.join(app.getPath('documents'),'Streamer-crew-link-'+name+'.json'),filters:[{name:'JSON',extensions:['json']}]});if(result.canceled||!result.filePath)return false;await fs.promises.writeFile(result.filePath,JSON.stringify(value,null,2),'utf8');return true;});
    win=new BrowserWindow({width:780,height:930,minWidth:780,minHeight:560,title:'Streamer crew link — Among Us 配信補助',backgroundColor:'#0b1018',show:false,webPreferences:{partition:'crew-link-runtime',preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});
    win.once('closed',()=>{win=null;if(!quitting)app.quit();});
    secure(win);win.webContents.on('will-prevent-unload',()=>{quitting=false;});win.once('ready-to-show',()=>win.show());await win.loadURL(address);
+   if(process.env.STREAMER_CREW_LINK_HEALTH_FILE){const {markBootstrapHealthy}=await import(pathToFileURL(path.join(__dirname,'lib','bootstrap-layout.mjs')).href);let ready=false;for(let i=0;i<150;i++){if(await win.webContents.executeJavaScript('window.crewLinkBootstrapReady === true')){ready=true;break;}await new Promise(r=>setTimeout(r,100));}if(!ready)throw Error('設定画面の起動を確認できません。');await markBootstrapHealthy(base,app.getVersion());}
   }catch(e){if(e.code!=='FRESH_RESET_CANCELLED')dialog.showErrorBox('CREW LINKを起動できません',e.code==='EADDRINUSE'?'すでに起動しているアプリを終了してから、起動し直してください。':e.message);app.quit();}
  });
  app.on('window-all-closed',()=>app.quit());

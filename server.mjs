@@ -19,7 +19,7 @@ export async function createApp({directory=path.join(here,'data'),port=37891,cre
   const csrf=randomBytes(32).toString('hex');
   const oauth=new OAuthFlow({application:APPLICATION,openExternal});
   const client=discordClient??new Discord({authorize:()=>oauth.begin(),cancelAuthorization:()=>oauth.cancel()});
-  const discord=new DiscordSession({vault:credentialVault,client}), streams=new Set(),liveStreams=new Set();await discord.initialize();
+  const discord=new DiscordSession({vault:credentialVault,client}), streams=new Set(),liveStreams=new Set(),layerStreams=new Set();await discord.initialize();
   const presentation=new GamePresentation({now});
   const instanceId=randomBytes(16).toString('hex');let stateVersion=0;
   let game=null,lastGame=null,mode='live',demoTimer=null,connecting=false,reader={status:'waiting',message:'Among Usの起動を待っています'};
@@ -118,6 +118,11 @@ export async function createApp({directory=path.join(here,'data'),port=37891,cre
       if(route==='/api/presets/export'){json(res,store.exportPreset(url.searchParams.get('kind'),url.searchParams.get('id')));return;}
       if(route==='/api/settings/export'){json(res,store.exportSettings());return;}
       if(route==='/api/state'){json(res,snapshot());return;}
+      if(route==='/api/obs/layer-events'){
+        if(layerStreams.size>=8){json(res,{error:'接続数が多すぎます。'},429);return;}
+        res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive'});layerStreams.add(res);let last='';
+        const sendLayer=()=>{const value=obsExport.layerView();if(!value||value.revision===last)return;last=value.revision;if(res.writableLength>512*1024){res.destroy();return;}res.write('data: '+JSON.stringify(value)+'\n\n');};sendLayer();const timer=setInterval(sendLayer,200);timer.unref();res.on('close',()=>{clearInterval(timer);layerStreams.delete(res);});return;
+      }
       if(route==='/api/events'||route==='/api/live-events'){
         const target=route==='/api/live-events'?liveStreams:streams;
         if(streams.size+liveStreams.size>=32){json(res,{error:'接続数が多すぎます。不要な表示画面を閉じてください。'},429);return;}
@@ -135,15 +140,15 @@ export async function createApp({directory=path.join(here,'data'),port=37891,cre
       if(/^\/icons\/au(?:red|blue|green|pink|orange|yellow|black|white|purple|brown|cyan|lime|maroon|rose|banana|gray|tan|coral)(?:dead)?\.png$/.test(route)){
         res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public, max-age=3600'});res.end(await readFile(path.join(here,'public',route.slice(1))));return;
       }
-      const routes={'/':'index.html','/overlay':'overlay.html','/app.js':'app.js','/preset-manager.js':'preset-manager.js','/settings-transfer.js':'settings-transfer.js','/streamkit.js':'streamkit.js','/updates-ui.js':'updates-ui.js','/render.js':'render.js','/icons.js':'icons.js','/style.css':'style.css','/licenses':'licenses.html'};
+      const routes={'/':'index.html','/overlay':'overlay.html','/app.js':'app.js','/preset-manager.js':'preset-manager.js','/settings-transfer.js':'settings-transfer.js','/settings-crypto.js':'settings-crypto.js','/streamkit.js':'streamkit.js','/updates-ui.js':'updates-ui.js','/render.js':'render.js','/streamkit-layer':'streamkit-layer.html','/streamkit-layer.js':'streamkit-layer.js','/streamkit-layer.css':'streamkit-layer.css','/icons.js':'icons.js','/style.css':'style.css','/licenses':'licenses.html'};
       if(!routes[route]){json(res,{error:'見つかりません。'},404);return;}
       const types={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
       res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.discordapp.com; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
       res.writeHead(200,{'Content-Type':types[path.extname(routes[route])]+'; charset=utf-8','Cache-Control':'no-cache'});res.end(await readFile(path.join(here,'public',routes[route])));
     }catch(e){json(res,{error:e.message||'処理に失敗しました。',...(['MEMBER_CONFLICT','SETTINGS_IMPORT_CONFLICT'].includes(e.code)?{code:e.code}:{})},['MEMBER_CONFLICT','SETTINGS_IMPORT_CONFLICT'].includes(e.code)?409:400);}
   });
-  function shutdown(){obsExport.close();clearInterval(timer);stopDemo();discord.shutdown();for(const s of [...streams,...liveStreams])s.end();streams.clear();liveStreams.clear();server.close();}
-  server.on('close',()=>{obsExport.close();clearInterval(timer);stopDemo();discord.shutdown();for(const s of [...streams,...liveStreams])s.end();streams.clear();liveStreams.clear();});
+  function shutdown(){obsExport.close();clearInterval(timer);stopDemo();discord.shutdown();for(const s of [...streams,...liveStreams,...layerStreams])s.end();streams.clear();liveStreams.clear();layerStreams.clear();server.close();}
+  server.on('close',()=>{obsExport.close();clearInterval(timer);stopDemo();discord.shutdown();for(const s of [...streams,...liveStreams,...layerStreams])s.end();streams.clear();liveStreams.clear();layerStreams.clear();});
   syncObs();
   return {server,store,snapshot,shutdown,obsExport,startDiscord:()=>!rpcEnabled||store.current.settings.displaySource==='game'?Promise.resolve():discord.start(),ingestGame(body){game=cleanGame(body);lastGame=now();presentation.update(game);broadcast();},setReaderStatus(status,message){reader={status,message};presentation.status(status);if(status!=='connected'){game=null;lastGame=null;}broadcast();}};
 }

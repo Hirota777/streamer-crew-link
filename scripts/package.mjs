@@ -22,5 +22,7 @@ for(const file of ['profiles.json','LICENSE-AmongUsCapture.txt'])await fs.copyFi
 await fs.copyFile(path.join(root,'third_party','dotnet','LICENSE.txt'),path.join(reader,'LICENSE-dotnet.txt'));
 await fs.copyFile(path.join(root,'third_party','dotnet','ThirdPartyNotices.txt'),path.join(reader,'THIRD-PARTY-NOTICES-dotnet.txt'));
 await fs.copyFile(path.join(root,'reader','THIRD-PARTY-NOTICES-reader.md'),path.join(reader,'THIRD-PARTY-NOTICES-reader.md'));
-const results=await packager({dir:staging,out:path.join(root,'dist'),name:'Streamer crew link',platform:'win32',arch:'x64',electronVersion:'45.2.3',asar:true,prune:false,overwrite:true,icon:path.join(root,'assets','app.ico'),extraResource:[reader],appCopyright:'Copyright (c) 2026 Hirota777',win32metadata:{ProductName:'Streamer crew link',CompanyName:'Streamer crew link',FileDescription:'Among Us streaming companion'}});
+const results=await packager({dir:staging,out:path.join(root,'build','runtime-dist'),name:'Streamer crew link',platform:'win32',arch:'x64',electronVersion:'45.2.3',asar:true,prune:false,overwrite:true,icon:path.join(root,'assets','app.ico'),extraResource:[reader],appCopyright:'Copyright (c) 2026 Hirota777',win32metadata:{ProductName:'Streamer crew link',CompanyName:'Streamer crew link',FileDescription:'Among Us streaming companion'}});
 for(const output of results){await trimLocales(output);if(signing)await (await import('./windows-signing.mjs')).signPackage(output,signing);for(const file of [...userDocuments,...applicationNotices])await fs.copyFile(path.join(root,file),path.join(output,file));await copyLicenseAssets(root,output);console.log(output);}
+
+await import('./package-bootstrap.mjs');

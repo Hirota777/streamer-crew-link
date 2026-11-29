@@ -100,3 +100,29 @@ snr.Update(GamePhase.Lobby,F(-1,true),900);if(snr.Completed!=0||snr.ConfirmedExi
 Console.WriteLine("SNR shared timing passed: revenge/lovers/vampire deferred to next meeting, normal exile + missing native target + delayed raw flag, no task kill leak, durable Airship marker, skipped vote, initial baseline and round reset.");
 
 snr.Reset();snr.Update(GamePhase.Tasks,F(0,true),0);snr.Update(GamePhase.Meeting,F(0,true),100);snr.Update(GamePhase.Tasks,F(0,false),200);snr.Update(GamePhase.Tasks,F(0,true),800);if(snr.Completed!=1)throw new Exception("SNR native meeting edge not tracked");
+
+// Compare the same public timeline through each mod's completion mechanism.
+foreach(var status in new[]{4,23,26}){
+ var nebulaLife=new PublicLifeTracker();var snrLife=new PublicLifeTracker();var meetings=new SnrMeetingTracker();
+ void Step(GamePhase phase,LifeSample[] samples,int? voted,int nativeCount,bool ready,int nebulaCount,long time,HashSet<int>? deferred=null){
+  meetings.Update(phase,F(nativeCount,ready,0,(0,5),(1,status),(2,2)),time);
+  nebulaLife.Update(phase,samples,voted,time,nebulaCount,deferred);
+  snrLife.Update(phase,samples,voted,time,meetings.Completed,deferred,meetings.ConfirmedExiles(time));
+  meetings.Published(snrLife);
+  foreach(var id in new[]{0,1,2})if(nebulaLife.State(id)!=snrLife.State(id))throw new Exception($"Mod parity: {status}/{phase}/{id}");
+ }
+ Step(GamePhase.Lobby,Samples(false,false,false),null,-1,true,0,0);
+ Step(GamePhase.Tasks,Samples(false,false,false),null,-1,true,0,100);
+ Step(GamePhase.Meeting,Samples(false,false,false),0,0,true,0,200);
+ Step(GamePhase.Exile,Samples(true,true,false),0,0,false,0,300,new HashSet<int>{1});
+ Check(nebulaLife,0,"exiled");Check(nebulaLife,1,"alive");
+ Step(GamePhase.Tasks,Samples(true,true,false),null,0,true,1,400,new HashSet<int>{1});
+ Step(GamePhase.Tasks,Samples(true,true,true),null,0,true,1,500,new HashSet<int>{1});
+ Check(nebulaLife,1,"alive");Check(nebulaLife,2,"alive");
+ Step(GamePhase.Meeting,Samples(true,true,true),null,1,true,1,600);
+ Check(nebulaLife,1,"dead");Check(nebulaLife,2,"dead");
+ Step(GamePhase.Lobby,Samples(true,true,true),null,-1,true,0,700);
+ Check(nebulaLife,0,"alive");Check(nebulaLife,1,"alive");
+ Step(GamePhase.Tasks,Samples(false,false,false),null,-1,true,0,800);
+}
+Console.WriteLine("Mod parity passed: three SNR collateral kinds match Nebula at exile, completion, hidden task kill, next meeting, lobby and new round.");

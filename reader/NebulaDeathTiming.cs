@@ -7,7 +7,8 @@ static class NebulaDeathTiming
     internal static HashSet<int> Read(ClrRuntime runtime,IReadOnlySet<int> candidates)
     {
         var result=new HashSet<int>();if(candidates.Count==0)return result;
-        ClrType Type(string name)=>runtime.EnumerateModules().Select(m=>m.GetTypeByName(name)).FirstOrDefault(t=>t!=null)??throw new IOException("Death timing metadata unavailable");
+        var owner=NebulaPalette.LiveModule(runtime,"Nebula.Game.NebulaGameManager","instance")??throw new IOException("Death timing owner unavailable");
+        ClrType Type(string name)=>owner.GetTypeByName(name)??throw new IOException("Death timing metadata unavailable");
         var domain=runtime.AppDomains.First();
         var manager=Type("Nebula.Game.NebulaGameManager").GetStaticFieldByName("instance")!.ReadObject(domain);
         if(manager.IsNull)throw new IOException("Death timing manager unavailable");
@@ -17,12 +18,20 @@ static class NebulaDeathTiming
         if(count<0||count>50||count>entries.Length)throw new IOException("Unexpected player metadata layout");
         var players=new Dictionary<int,ClrObject>();
         for(int i=0;i<count;i++){var entry=entries.GetStructValue(i);var player=entry.ReadObjectField("value");if(!player.IsNull)players[entry.ReadField<byte>("key")]=player;}
-        var embroidered=Type("Nebula.Player.PlayerState").GetStaticFieldByName("Embroiled")!.ReadObject(domain);
+        var stateType=Type("Nebula.Player.PlayerState");
+        var embroidered=stateType.GetStaticFieldByName("Embroiled")!.ReadObject(domain);
+        var alive=stateType.GetStaticFieldByName("Alive")!.ReadObject(domain);
+        var revived=stateType.GetStaticFieldByName("Revived")!.ReadObject(domain);
+        if(embroidered.IsNull||alive.IsNull||revived.IsNull)throw new IOException("Death timing tags not ready");
         var pending=new HashSet<int>();
         foreach(var id in candidates){
             if(!players.TryGetValue(id,out var player))throw new IOException("Death timing player not ready");
             var state=player.ReadObjectField("MyState");
             if(state.IsNull)throw new IOException("Death timing state not ready");
+            // The native dead flag can arrive before Nebula assigns its death
+            // state. Match SNR's fail-closed handling of None/Alive: otherwise
+            // a pending MADMATE victim could be published as an ordinary death.
+            if(state.Address==alive.Address||state.Address==revived.Address)throw new IOException("Death timing state not settled");
             if(state.Address==embroidered.Address)pending.Add(id);
         }
         if(dictionary.ReadField<int>("_version")!=dictionaryVersion)throw new IOException("Death timing changed while reading");

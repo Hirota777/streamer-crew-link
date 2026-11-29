@@ -14,7 +14,7 @@ const id=(prefix,s)=>prefix+hash(s).slice(0,24);
 const guid=s=>{const h=hash('Streamer crew link installer:'+s).slice(0,32);return `${h.slice(0,8)}-${h.slice(8,12)}-5${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20)}`;};
 const source='WiX-3.14.1-sources.zip',sourceBytes=await fs.readFile(path.join(root,'third_party','sources',source));
 if(hash(sourceBytes)!=='a56184e798885641821666bd389fe6276f99363f65bae8f88630b17de297fe9f')throw Error('WiX対応ソースのハッシュが一致しません。');
-await fs.access(path.join(input,'LICENSE-CHECK.json'));await fs.access(path.join(input,'resources','app.asar'));
+await fs.access(path.join(input,'LICENSE-CHECK.json'));const bootstrap=JSON.parse(await fs.readFile(path.join(input,'bootstrap.json'),'utf8'));if(bootstrap.product!=='streamer-crew-link'||bootstrap.seedVersion!==pkg.version)throw Error('Bootstrap version mismatch');await fs.access(path.join(input,'seed.zip'));
 await fs.mkdir(path.join(input,'third-party-sources'),{recursive:true});
 await fs.copyFile(path.join(root,'third_party','wix','LICENSE.txt'),path.join(input,'LICENSE-WiX.txt'));
 await fs.writeFile(path.join(input,'third-party-sources',source),sourceBytes);
@@ -49,6 +49,7 @@ const wxs=`<?xml version="1.0" encoding="utf-8"?>
 <Directory Id="ProgramMenuFolder"><Directory Id="AppMenu" Name="Streamer crew link"><Component Id="StartMenuShortcut" Guid="${guid('startmenu')}" Win64="yes"><Shortcut Id="AppStartMenu" Name="Streamer crew link" Target="[INSTALLFOLDER]Streamer crew link.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon"/><RemoveFolder Id="RemoveAppMenu" On="uninstall"/><RemoveFolder Id="RemoveEmptyPrograms" Directory="Programs" On="uninstall"/><RegistryValue Root="HKCU" Key="Software\\Hirota777\\StreamerCrewLink" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes"/></Component></Directory></Directory>
 <Directory Id="DesktopFolder"><Component Id="DesktopShortcut" Guid="${guid('desktop')}" Win64="yes"><Shortcut Id="AppDesktop" Name="Streamer crew link" Target="[INSTALLFOLDER]Streamer crew link.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon"/><RegistryValue Root="HKCU" Key="Software\\Hirota777\\StreamerCrewLink" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes"/></Component></Directory></Directory>
 <Feature Id="Application" Title="Streamer crew link" Level="1">${components.map(c=>`<ComponentRef Id="${c}"/>`).join('')}<ComponentRef Id="StartMenuShortcut"/><ComponentRef Id="DesktopShortcut"/></Feature>
+<CustomAction Id="CleanupManagedRuntimes" FileKey="${exe}" ExeCommand="--uninstall" Execute="immediate" Return="check"/><InstallExecuteSequence><Custom Action="CleanupManagedRuntimes" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom></InstallExecuteSequence>
 <WixVariable Id="WixUILicenseRtf" Value="${xml(license)}"/><UIRef Id="WixUI_Minimal"/>
 </Product></Wix>`;
 const sourceFile=path.join(build,'installer.wxs'),object=path.join(build,'installer.wixobj'),msi=path.join(output,`Streamer-crew-link-${pkg.version}-Windows-x64.msi`);await fs.writeFile(sourceFile,wxs);
