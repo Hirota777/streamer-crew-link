@@ -116,6 +116,17 @@ assert(display and display.source~=old and #display.source.items==13,'nested del
 assert(display.pos.x==31 and display.pos.y==47 and not display.visible)
 assert(browserWrites==nestedWrites);clean()
 ''',
+'crew_color':r'''
+local group=group_item(root);local first=group.source.items[1]
+style=plans[2];control.revision=style.revision;obs.tick()
+assert(browserWrites==baseline+1,'only the official browser CSS may change on an actual colour change')
+assert(group_item(root)==group and group.source.items[1]==first,'colour changes must not rebuild group items')
+assert(plans[1].layoutRevision==style.layoutRevision,'colour changes must preserve graphics page URL and layout')
+style=plans[3];control.revision=style.revision;obs.tick()
+assert(browserWrites==baseline+1,'subsequent exile must not rewrite CSS')
+assert(group_item(root)==group and group.source.items[1]==first)
+clean()
+''',
 'ownership':r'''
 local group=pool[settings.stable_group_uuid];group.crew_link_owner="another-app"
 local items=#group.items;style=plans[2];control.revision=style.revision;obs.tick()

@@ -15,7 +15,7 @@ setupUpdateUI({notify:message=>toast(message),canInstall:()=>!!state&&!settingsT
 const memberKey=s=>'members:'+s.mode+':'+s.preset.id;
 const displayKey=s=>'display:'+s.displayPreset.id;
 const views=['preview','mapping','connections'];
-const settingKeys=['displaySource','size','gap','characterScale','badgeSize','nameSize','colorBackground','bounceSpeaking','showCharacter','horizontalNamePosition','verticalNamePosition','orientation','showStatus','showNames','dimIdle','avatarShape','nameOpacity','motionHeight'];
+const settingKeys=['displaySource','size','gap','characterScale','badgeSize','nameSize','colorBackground','bounceSpeaking','showCharacter','horizontalNamePosition','verticalNamePosition','orientation','showStatus','showNames','dimIdle','avatarShape','nameOpacity','motionHeight','motionSpeed','speakingOutline'];
 for(const node of document.querySelectorAll('[data-character]'))appendCharacter(node,{color:node.dataset.character,colorKnown:true,lifeState:'alive'});
 function openView(id,{focus=false}={}){
   if(!views.includes(id))id='preview';activeView=id;
@@ -41,9 +41,9 @@ openView(location.hash.slice(1).replace(/^view-/,''));
 for(const tab of document.querySelectorAll('[data-view]'))tab.disabled=false;
 function toast(message){$('#toast').textContent=message;$('#toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').hidden=true,4500);}
 async function post(url,data){const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-App-Token':token},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Object.assign(Error(result.error),{code:result.code});return result;}
-function settings(){return {displaySource:$('#displaySource').value,size:Number($('#size').value),gap:Number($('#gap').value),characterScale:Number($('#characterScale').value),badgeSize:Number($('#badgeSize').value),nameSize:Number($('#nameSize').value),colorBackground:$('#colorBackground').checked,bounceSpeaking:$('#bounceSpeaking').checked,showCharacter:$('#showCharacter').checked,horizontalNamePosition:$('#horizontalNamePosition').value,verticalNamePosition:$('#verticalNamePosition').value,orientation:$('#orientation').value,showStatus:$('#showStatus').checked,showNames:$('#showNames').checked,dimIdle:$('#dimIdle').checked,avatarShape:$('#avatarShape').value,nameOpacity:Number($('#nameOpacity').value),motionHeight:Number($('#motionHeight').value)};}
-function updateOutputs(){$('#size-value').textContent=$('#size').value+' px';$('#gap-value').textContent=$('#gap').value+' px';$('#characterScale-value').textContent=$('#characterScale').value+' %';$('#badgeSize-value').textContent=$('#badgeSize').value+' %';$('#nameSize-value').textContent=$('#nameSize').value+' px';$('#nameOpacity-value').textContent=$('#nameOpacity').value+' %';$('#motionHeight-value').textContent=$('#motionHeight').value+' px';}
-function syncSettings(values=state.preset.settings){for(const [key,value]of Object.entries(values)){const element=$('#'+key);if(!element)continue;if(element.type==='checkbox')element.checked=value;else element.value=value;}updateOutputs();}
+function settings(){return {displaySource:$('#displaySource').value,size:Number($('#size').value),gap:Number($('#gap').value),characterScale:Number($('#characterScale').value),badgeSize:Number($('#badgeSize').value),nameSize:Number($('#nameSize').value),colorBackground:$('#colorBackground').checked,bounceSpeaking:$('#bounceSpeaking').checked,showCharacter:$('#showCharacter').checked,horizontalNamePosition:$('#horizontalNamePosition').value,verticalNamePosition:$('#verticalNamePosition').value,orientation:$('#orientation').value,showStatus:$('#showStatus').checked,showNames:$('#showNames').checked,dimIdle:$('#dimIdle').checked,avatarShape:$('#avatarShape').value,nameOpacity:Number($('#nameOpacity').value),motionHeight:Number($('#motionHeight').value),motionSpeed:Number($('#motionSpeed').value),whiteSpeakingOutline:$('#speakingOutline').value==='white'};}
+function updateOutputs(){$('#size-value').textContent=$('#size').value+' px';$('#gap-value').textContent=$('#gap').value+' px';$('#characterScale-value').textContent=$('#characterScale').value+' %';$('#badgeSize-value').textContent=$('#badgeSize').value+' %';$('#nameSize-value').textContent=$('#nameSize').value+' px';$('#nameOpacity-value').textContent=$('#nameOpacity').value+' %';$('#motionHeight-value').textContent=$('#motionHeight').value+' px';$('#motionSpeed-value').textContent=$('#motionSpeed').value+' %';}
+function syncSettings(values=state.preset.settings){for(const [key,value]of Object.entries(values)){if(key==='whiteSpeakingOutline'){$('#speakingOutline').value=value===false?'crew':'white';continue;}const element=$('#'+key);if(!element)continue;if(element.type==='checkbox')element.checked=value;else element.value=value;}updateOutputs();}
 function fitPreview(){const viewport=$('#preview-viewport'),crew=$('#preview-crew');if(!viewport.clientWidth||!crew.offsetWidth)return;const scale=Math.min(1,(viewport.clientWidth-40)/crew.offsetWidth,(viewport.clientHeight-34)/Math.max(1,crew.offsetHeight));crew.style.setProperty('--preview-scale',String(scale));$('#preview-scale-label').hidden=!crew.children.length||scale>=.99;}
 new ResizeObserver(fitPreview).observe($('#preview-viewport'));
 function renderPreview(){
@@ -85,11 +85,12 @@ function updateSaveState(){
   for(const key of settingKeys)$('#'+key).disabled=creatingPreset;
   const gameOnly=$('#displaySource').value==='game';
   $('.status-grid').classList.toggle('game-only',false);$('.connection-grid').classList.toggle('game-only',true);
+  $('#speaking-outline-note').hidden=gameOnly||$('#speakingOutline').value!=='crew';
   $('#size-label').textContent=gameOnly?'クルーの大きさ':'Discordアイコンの大きさ';
   $('#horizontalNamePosition').closest('label').hidden=$('#orientation').value!=='horizontal';$('#verticalNamePosition').closest('label').hidden=$('#orientation').value!=='vertical';
   $('#mapping-description').textContent=gameOnly?'この方式ではゲームの参加者を自動で表示します。':'DiscordユーザーIDで対応づけ・自動保存';
-  for(const key of ['bounceSpeaking','dimIdle','showCharacter','avatarShape','motionHeight']){$('#'+key).disabled=creatingPreset||gameOnly;$('#'+key).closest('label').hidden=gameOnly;}
-  $('#motionHeight').closest('label').hidden=gameOnly||!$('#bounceSpeaking').checked;$('#member-filter-bar').hidden=gameOnly;$('#member-filter').disabled=demo||creatingPreset;
+  for(const key of ['bounceSpeaking','dimIdle','showCharacter','avatarShape','motionHeight','motionSpeed','speakingOutline']){$('#'+key).disabled=creatingPreset||gameOnly;$('#'+key).closest('label').hidden=gameOnly;}
+  for(const key of ['motionHeight','motionSpeed'])$('#'+key).closest('label').hidden=gameOnly||!$('#bounceSpeaking').checked;$('#member-filter-bar').hidden=gameOnly;$('#member-filter').disabled=demo||creatingPreset;
   $('#game-only-note').hidden=!gameOnly;$('#mapping-table').hidden=gameOnly;$('#mapping-hint').hidden=gameOnly;
   $('#preview-speaking-label').hidden=gameOnly;$('#streamkit-panel').hidden=false;$('#obs-setup-panel').hidden=gameOnly;$('#game-overlay-bar').hidden=!gameOnly;$('#open-overlay').hidden=!gameOnly;
   $('#copy-game-url').hidden=!gameOnly;$('#obs-toggle').hidden=gameOnly&&!state?.obs.enabled;

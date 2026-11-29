@@ -1,4 +1,4 @@
-# Streamer crew link v1.2.0
+# Streamer crew link v1.2.1
 
 Among Usの色・名前・生存状態をOBSに表示するWindows用の非公式配信補助ツールです。通常版・Nebula・SNRに対応します。Discord不要の「クルーのみ」と、公式Discord Streamkitの画像へ重ねる表示を選べます。
 
@@ -12,11 +12,11 @@ Among Usの色・名前・生存状態をOBSに表示するWindows用の非公�
 
 ## ダウンロードとインストール
 
-配布された `Streamer-crew-link-1.2.0-Windows-x64.msi` を使用します。公開済みの版は[リリース一覧](https://github.com/Hirota777/streamer-crew-link/releases)で確認できます。Windows 10以降の64ビット版向けです。Node.jsや.NETの別途導入は不要です。
+配布された `Streamer-crew-link-1.2.1-Windows-x64.msi` を使用します。公開済みの版は[リリース一覧](https://github.com/Hirota777/streamer-crew-link/releases)で確認できます。Windows 10以降の64ビット版向けです。Node.jsや.NETの別途導入は不要です。
 
 MSIは同じWindowsユーザーの `%LOCALAPPDATA%\Programs\Streamer crew link` にインストールし、旧公開版のアプリを置き換えます。新しい設定の保存先は `%APPDATA%\Streamer crew link` です。配信表示は更新中に止まるため、配信終了後に更新してください。
 
-v1.1.9以前からv1.2.0へ移る場合は、今回だけMSIで更新するか、初回用ZIPを別の空フォルダーへ展開してください。MSI版はアプリの更新操作から進められ、事前のアンインストールは不要です。以降はMSI・ZIP版ともアプリ内からZIPで更新します。ZIP版はフォルダー直下の `Streamer crew link.exe` で起動し、`versions` 内の実行ファイルを直接起動しないでください。`update-Windows-x64.zip` は更新専用で、初回用ではありません。
+v1.1.9以前からv1.2.0以降へ移る場合は、今回だけMSIで更新するか、初回用ZIPを別の空フォルダーへ展開してください。MSI版はアプリの更新操作から進められ、事前のアンインストールは不要です。以降はMSI・ZIP版ともアプリ内からZIPで更新します。ZIP版はフォルダー直下の `Streamer crew link.exe` で起動し、`versions` 内の実行ファイルを直接起動しないでください。`update-Windows-x64.zip` は更新専用で、初回用ではありません。
 
 表示方式の初期値は「Discord画像と合わせる」です。保存済みの表示方式は更新で変更しません。
 
@@ -54,6 +54,8 @@ v1.1.9以前からv1.2.0へ移る場合は、今回だけMSIで更新するか�
 v1.2.0では描画方式を変更しました。更新後はアプリでOBS連携を開始し、現在の `streamer-crew-link.lua` をOBSで再読み込みして、対象シーンで「配信表示を作成」を実行してください。生成された「Streamer crew link 表示」グループで位置・拡大を調整します。非表示になった連携元のソースは残してください。グループ内の対象ソースにも対応します。この移行後は、通常の更新で毎回作り直す必要はありません。クルーの発言連動は廃止し、Discord画像の発言表示・動きは維持します。
 
 ## 操作
+
+配信画面タブの「見た目を調整 → 発言時の動き」で、「発言枠の色」と「アニメーションの速さ」を設定できます。発言枠は「デフォルト（白枠）」と「クルー色」の2択で、初期値は白です。クルー色は色変更時だけOBSのCSSを更新するため、一瞬再描画されることがあります。死亡・追放・一時的な不在では発言枠のCSSを変更しません。速さは50〜200％で、100％が従来と同じです。速さは発言アニメーションが有効なときに表示します。変更は見本で確認し、「保存」でOBSと見た目プリセットへ反映します。
 
 - 対応づけ・配信用の名前・配信順は自動保存します。失敗時は入力を保持し、再試行できます。
 - 「未設定○人」から要確認の一覧を開けます。一覧はすべて／要確認／非表示で絞り込めます。
@@ -99,7 +101,7 @@ MSIでインストールした場合も、ZIPを展開した場合も、フォ�
 
 「あとで」は今回の通知を閉じ、起動時の自動確認が有効なら次回また通知します。「スキップ」は同じ版の自動通知だけを停止し、新しい版は対象にします。手動の「更新を確認」ではスキップした版も表示します。操作後の案内と初期設定のスキップ中表示で区別できます。
 
-[v1.1.6導入手順書](docs/manuals/installation-guide-v1.1.6.pdf)と[機能仕様書・制御仕様書](https://github.com/Hirota777/streamer-crew-link/tree/main/docs)はGitHubで提供しています。PDFはアプリのMSI・実行用ZIPには同梱しません。
+[v1.2.1導入手順書](docs/manuals/installation-guide-v1.2.1.pdf)と[機能仕様書・制御仕様書](https://github.com/Hirota777/streamer-crew-link/tree/main/docs)はGitHubで提供しています。PDFはアプリのMSI・実行用ZIPには同梱しません。
 
 
 ## v1.2.0のゲーム中の描画

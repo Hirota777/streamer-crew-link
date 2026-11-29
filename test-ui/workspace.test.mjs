@@ -22,3 +22,55 @@ test('デモは11人固定で、バックアップ画面を表示せず見た目
  await page.locator('#demo').click();await page.locator('.display-options>summary').click();await page.locator('#avatarShape').selectOption('square');await page.getByRole('tab',{name:'配信画面',exact:true}).click();await page.locator('#manage-display').click();assert.equal(await page.locator('#preset-manager').isVisible(),false);assert.match(await page.locator('#toast').innerText(),/未保存/);await page.getByRole('tab',{name:'配信画面',exact:true}).click();await page.locator('#save-display').click();await page.waitForFunction(()=>document.querySelector('#save-label').textContent==='保存済み');
  await page.getByRole('tab',{name:'初期設定',exact:true}).click();assert.equal(await page.locator('#show-backups,#backup-dialog,#backup-restore').count(),0);assert.equal(app.store.current.settings.avatarShape,'square');assert.equal(app.store.current.links.length,1);
 }));
+
+
+test('白い発言枠と速さを見本で試し、保存した時だけOBSへ反映し再読込でも保持する',()=>fixture(async({app,page})=>{
+ app.obsExport.setEnabled(true,app.snapshot());
+ await page.locator('.display-options>summary').click();
+ await page.locator('#bounceSpeaking').check();
+ await page.locator('#speakingOutline').selectOption('white');
+ await page.locator('#motionSpeed').fill('200');await page.locator('#motionSpeed').dispatchEvent('input');
+ await page.waitForFunction(()=>{const s=getComputedStyle(document.querySelector('.Voice_avatar__scl'));return s.borderTopColor==='rgb(255, 255, 255)'&&s.animationDuration==='0.24s';});
+ assert.equal(app.store.current.settings.whiteSpeakingOutline,true);assert.equal(app.store.current.settings.motionSpeed,100);
+ assert(!app.obsExport.outputStyleText.includes('animation:scl-bounce 0.24s'));
+ assert.equal(await page.locator('#motionSpeed-value').innerText(),'200 %');
+ await page.locator('#save-display').click();await page.waitForFunction(()=>document.querySelector('#save-label').textContent==='保存済み');
+ await new Promise(r=>setTimeout(r,1000));
+ assert.equal(app.store.current.settings.whiteSpeakingOutline,true);assert.equal(app.store.current.settings.motionSpeed,200);
+ const output=JSON.parse(app.obsExport.outputStyleText);assert(output.css.includes('animation:scl-bounce 0.24s'));assert(output.css.includes('border-color:#ffffff!important;box-shadow:none'));
+ await page.reload();await page.locator('.display-options>summary').click();assert.equal(await page.locator('#speakingOutline').inputValue(),'white');assert.equal(await page.locator('#motionSpeed').inputValue(),'200');
+ await page.locator('#bounceSpeaking').uncheck();assert.equal(await page.locator('#motionSpeed').isVisible(),false);assert.equal(await page.locator('#speakingOutline').isVisible(),true);
+ await page.locator('#displaySource').selectOption('game');assert.equal(await page.locator('#speakingOutline').isVisible(),false);
+}));
+
+
+test('新しい発言設定をプリセット切替・未保存の復元・取り消し・クルーのみ切替で保持する',()=>fixture(async({app,page})=>{
+ await page.locator('.display-options>summary').click();await page.locator('#bounceSpeaking').check();await page.locator('#speakingOutline').selectOption('white');
+ await page.locator('#motionSpeed').fill('150');await page.locator('#motionSpeed').dispatchEvent('input');await page.locator('#save-display').click();await page.waitForFunction(()=>document.querySelector('#save-label').textContent==='保存済み');
+ const original=app.store.data.activeDisplay;
+ const post=(route,body)=>page.evaluate(async({route,body})=>{const {token}=await(await fetch('/api/bootstrap')).json();const r=await fetch(route,{method:'POST',headers:{'Content-Type':'application/json','X-App-Token':token},body:JSON.stringify(body)});if(!r.ok)throw Error(await r.text());return r.json();},{route,body});
+ await post('/api/display-presets/create',{name:'別の発言設定',settings:{bounceSpeaking:true,whiteSpeakingOutline:false,motionSpeed:50}});
+ const other=app.store.data.activeDisplay;await page.waitForFunction(id=>document.querySelector('#display-presets').value===id,other);
+ assert.equal(await page.locator('#speakingOutline').inputValue(),'crew');assert.equal(await page.locator('#motionSpeed').inputValue(),'50');
+ await page.locator('#display-presets').selectOption(original);await page.waitForFunction(()=>document.querySelector('#motionSpeed').value==='150');assert.equal(await page.locator('#speakingOutline').inputValue(),'white');
+ await page.locator('#speakingOutline').selectOption('crew');await page.locator('#motionSpeed').fill('200');await page.locator('#motionSpeed').dispatchEvent('input');
+ await post('/api/display-presets/select',{id:other});await page.waitForFunction(id=>document.querySelector('#display-presets').value===id,other);
+ await post('/api/display-presets/select',{id:original});await page.waitForFunction(id=>document.querySelector('#display-presets').value===id,original);
+ assert.equal(await page.locator('#speakingOutline').inputValue(),'crew');assert.equal(await page.locator('#motionSpeed').inputValue(),'200');assert.equal(app.store.current.settings.motionSpeed,150);
+ await page.locator('#discard').click();assert.equal(await page.locator('#speakingOutline').inputValue(),'white');assert.equal(await page.locator('#motionSpeed').inputValue(),'150');
+ await page.locator('#displaySource').selectOption('game');await page.locator('#save-display').click();await page.waitForFunction(()=>document.querySelector('#save-label').textContent==='保存済み');assert.equal(app.store.current.settings.motionSpeed,150);assert.equal(app.store.current.settings.whiteSpeakingOutline,true);
+ await page.locator('#displaySource').selectOption('streamkit');assert.equal(await page.locator('#speakingOutline').isVisible(),true);assert.equal(await page.locator('#motionSpeed').inputValue(),'150');
+ await page.locator('#discard').click();assert.equal(await page.locator('#speakingOutline').isVisible(),false);
+}));
+
+
+test('発言枠は白が初期値で、クルー色と白を保存してOBSと見本へ同じ色を反映する',()=>fixture(async({app,page})=>{
+ app.obsExport.setEnabled(true,app.snapshot());await page.locator('.display-options>summary').click();
+ assert.equal(await page.locator('#speakingOutline option').allTextContents().then(v=>v.join('/')),'デフォルト（白枠）/クルー色');assert.equal(await page.locator('#speakingOutline').inputValue(),'white');assert.equal(await page.locator('#speaking-outline-note').isVisible(),false);
+ await page.waitForFunction(()=>getComputedStyle(document.querySelector('.Voice_avatar__scl')).borderTopColor==='rgb(255, 255, 255)');
+ for(const [value,color,hex] of [['crew','rgb(202, 36, 62)','#ca243e'],['white','rgb(255, 255, 255)','#ffffff']]){
+  await page.locator('#speakingOutline').selectOption(value);assert.equal(await page.locator('#speaking-outline-note').isVisible(),value==='crew');await page.waitForFunction(color=>getComputedStyle(document.querySelector('.Voice_avatar__scl')).borderTopColor===color,color);
+  await page.locator('#save-display').click();await page.waitForFunction(()=>document.querySelector('#save-label').textContent==='保存済み');
+  await new Promise(r=>setTimeout(r,1000));assert(JSON.parse(app.obsExport.outputStyleText).css.includes('border-color:'+hex+'!important;box-shadow:none'));
+ }
+}));
