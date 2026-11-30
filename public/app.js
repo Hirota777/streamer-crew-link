@@ -1,3 +1,4 @@
+import {setupAppearance} from './appearance.js';
 import {cleanStreamkitUrl} from './streamkit.js';
 import {renderCrew} from './render.js';
 import {appendCharacter} from './icons.js';
@@ -8,13 +9,14 @@ const $=selector=>document.querySelector(selector);
 let settingsTransferBusy=false;
 let state,token,streamkitDraft='',draft=[],dirty=false,settingsDirty=false,saving=false,creatingPreset=false,memberRevision=0,displayRevision=0,lastKey='',activeView='preview',previewKey='',previewRequest=0,previewTimer,previewMode='';
 let streamkitNameDraft='',streamkitFormId='',streamkitFormRevision=0,streamkitDirty=false,streamkitSaving=false,streamkitEditorRevision=0,streamkitBaseActive='';
-let memberFilter='all',memberDragKey='';
+let memberFilter='all',memberDragKey='',duplicateMatch=null;
 let memberBase=[],memberConflict=false,memberSaving=false,memberSaveTimer=null,memberSaveError='',memberComposing=false;
 const pendingDrafts=new Map();
 setupUpdateUI({notify:message=>toast(message),canInstall:()=>!!state&&!settingsTransferBusy&&!dirty&&!memberSaving&&!settingsDirty&&!saving&&!streamkitSaving&&!streamkitDirty&&!creatingPreset&&!pendingDrafts.size});
 const memberKey=s=>'members:'+s.mode+':'+s.preset.id;
 const displayKey=s=>'display:'+s.displayPreset.id;
 const views=['preview','mapping','connections'];
+const appearance=setupAppearance({onChange:()=>{applyPreviewSpeaking();requestAnimationFrame(fitPreview);}});
 const settingKeys=['displaySource','size','gap','characterScale','badgeSize','nameSize','colorBackground','bounceSpeaking','showCharacter','horizontalNamePosition','verticalNamePosition','orientation','showStatus','showNames','dimIdle','avatarShape','nameOpacity','motionHeight','motionSpeed','speakingOutline'];
 for(const node of document.querySelectorAll('[data-character]'))appendCharacter(node,{color:node.dataset.character,colorKnown:true,lifeState:'alive'});
 function openView(id,{focus=false}={}){
@@ -41,9 +43,9 @@ openView(location.hash.slice(1).replace(/^view-/,''));
 for(const tab of document.querySelectorAll('[data-view]'))tab.disabled=false;
 function toast(message){$('#toast').textContent=message;$('#toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').hidden=true,4500);}
 async function post(url,data){const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-App-Token':token},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Object.assign(Error(result.error),{code:result.code});return result;}
-function settings(){return {displaySource:$('#displaySource').value,size:Number($('#size').value),gap:Number($('#gap').value),characterScale:Number($('#characterScale').value),badgeSize:Number($('#badgeSize').value),nameSize:Number($('#nameSize').value),colorBackground:$('#colorBackground').checked,bounceSpeaking:$('#bounceSpeaking').checked,showCharacter:$('#showCharacter').checked,horizontalNamePosition:$('#horizontalNamePosition').value,verticalNamePosition:$('#verticalNamePosition').value,orientation:$('#orientation').value,showStatus:$('#showStatus').checked,showNames:$('#showNames').checked,dimIdle:$('#dimIdle').checked,avatarShape:$('#avatarShape').value,nameOpacity:Number($('#nameOpacity').value),motionHeight:Number($('#motionHeight').value),motionSpeed:Number($('#motionSpeed').value),whiteSpeakingOutline:$('#speakingOutline').value==='white'};}
+function settings(){return {displaySource:$('#displaySource').value,size:Number($('#size').value),gap:Number($('#gap').value),characterScale:Number($('#characterScale').value),badgeSize:Number($('#badgeSize').value),nameSize:Number($('#nameSize').value),colorBackground:$('#colorBackground').checked,bounceSpeaking:$('#bounceSpeaking').checked,showCharacter:$('#showCharacter').checked,horizontalNamePosition:$('#horizontalNamePosition').value,verticalNamePosition:$('#verticalNamePosition').value,orientation:$('#orientation').value,showStatus:$('#showStatus').checked,showNames:$('#showNames').checked,dimIdle:$('#dimIdle').checked,avatarShape:$('#avatarShape').value,nameOpacity:Number($('#nameOpacity').value),motionHeight:Number($('#motionHeight').value),motionSpeed:Number($('#motionSpeed').value),whiteSpeakingOutline:$('#speakingOutline input:checked').value==='white'};}
 function updateOutputs(){$('#size-value').textContent=$('#size').value+' px';$('#gap-value').textContent=$('#gap').value+' px';$('#characterScale-value').textContent=$('#characterScale').value+' %';$('#badgeSize-value').textContent=$('#badgeSize').value+' %';$('#nameSize-value').textContent=$('#nameSize').value+' px';$('#nameOpacity-value').textContent=$('#nameOpacity').value+' %';$('#motionHeight-value').textContent=$('#motionHeight').value+' px';$('#motionSpeed-value').textContent=$('#motionSpeed').value+' %';}
-function syncSettings(values=state.preset.settings){for(const [key,value]of Object.entries(values)){if(key==='whiteSpeakingOutline'){$('#speakingOutline').value=value===false?'crew':'white';continue;}const element=$('#'+key);if(!element)continue;if(element.type==='checkbox')element.checked=value;else element.value=value;}updateOutputs();}
+function syncSettings(values=state.preset.settings){for(const [key,value]of Object.entries(values)){if(key==='whiteSpeakingOutline'){for(const radio of document.querySelectorAll('#speakingOutline input'))radio.checked=radio.value===(value===false?'crew':'white');continue;}const element=$('#'+key);if(!element)continue;if(element.type==='checkbox')element.checked=value;else element.value=value;}updateOutputs();}
 function fitPreview(){const viewport=$('#preview-viewport'),crew=$('#preview-crew');if(!viewport.clientWidth||!crew.offsetWidth)return;const scale=Math.min(1,(viewport.clientWidth-40)/crew.offsetWidth,(viewport.clientHeight-34)/Math.max(1,crew.offsetHeight));crew.style.setProperty('--preview-scale',String(scale));$('#preview-scale-label').hidden=!crew.children.length||scale>=.99;}
 new ResizeObserver(fitPreview).observe($('#preview-viewport'));
 function renderPreview(){
@@ -66,18 +68,19 @@ function renderPreview(){
       const result=await post('/api/preview',{settings:value,links:draft});if(sequence!==previewRequest||previewKey!==key)return;
       let sheet=$('#preview-generated-style');if(!sheet){sheet=document.createElement('style');sheet.id='preview-generated-style';document.head.append(sheet);}sheet.textContent=result.css;
       target.className='crew-row Voice_voiceStates__scl';target.style.width=result.width+'px';target.style.height=result.height+'px';
+      const sampleIndex=state.mode==='demo'?Math.max(0,result.rows.findIndex(r=>r.player?.colorId===0)):0;
       target.replaceChildren(...result.rows.map((row,index)=>{
-        const item=document.createElement('li');item.className='Voice_voiceState__scl';
+        const item=document.createElement('li');item.className='Voice_voiceState__scl';item.dataset.previewSpeaker=String(index===sampleIndex);item.dataset.previewName=row.label||row.player?.name||row.gameName||'見本';
         const avatar=document.createElement('img');avatar.className='Voice_avatar__scl';avatar.alt='仮のアバター';
         const letter=String(index+1),svg=`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" fill="#405971"/><text x="80" y="104" text-anchor="middle" fill="#edf6ff" font-size="76" font-family="sans-serif">${letter}</text></svg>`;
         avatar.src='data:image/svg+xml,'+encodeURIComponent(svg)+'#/avatars/'+row.discordId+'/';
         const user=document.createElement('div');user.className='Voice_user__scl';const name=document.createElement('span');name.className='Voice_name__scl';name.textContent=row.label||row.player?.name||row.gameName||'登録済みメンバー';user.append(name);item.append(avatar,user);return item;
       }));
       applyPreviewSpeaking();$('#preview-empty').hidden=result.rows.length>0;$('#preview-empty-title').textContent=state.mode==='demo'?'デモを準備しています':'表示対象のメンバーがいません';$('#preview-empty-description').textContent='ゲーム内にいて対応づけ済みの人を自動表示します。';fitPreview();
-    }catch{if(sequence!==previewRequest)return;$('#preview-empty').hidden=false;$('#preview-empty-title').textContent='表示の見本を作成できません';$('#preview-empty-description').textContent='設定とアプリの起動状態を確認してください。';previewKey='';}
+    }catch{if(sequence!==previewRequest)return;target.replaceChildren();$('#preview-empty').hidden=false;$('#preview-empty-title').textContent='表示の見本を作成できません';$('#preview-empty-description').textContent='設定とアプリの起動状態を確認してください。';previewKey='';}
   },120);
 }
-function applyPreviewSpeaking(){document.querySelectorAll('#preview-crew .Voice_avatar__scl').forEach((e,i)=>e.classList.toggle('Voice_avatarSpeaking__scl',i===0&&$('#preview-speaking').checked));}
+function applyPreviewSpeaking(){const enabled=$('#preview-speaking').checked;document.querySelectorAll('#preview-crew .Voice_avatar__scl').forEach(e=>e.classList.toggle('Voice_avatarSpeaking__scl',enabled&&e.closest('li')?.dataset.previewSpeaker==='true'));}
 $('#preview-speaking').onchange=applyPreviewSpeaking;
 function updateSaveState(){
   const pending=dirty||settingsDirty||streamkitDirty,demo=state?.mode==='demo';
@@ -85,11 +88,11 @@ function updateSaveState(){
   for(const key of settingKeys)$('#'+key).disabled=creatingPreset;
   const gameOnly=$('#displaySource').value==='game';
   $('.status-grid').classList.toggle('game-only',false);$('.connection-grid').classList.toggle('game-only',true);
-  $('#speaking-outline-note').hidden=gameOnly||$('#speakingOutline').value!=='crew';
+  $('#speakingOutline').disabled=creatingPreset||gameOnly;appearance.sync(gameOnly);
   $('#size-label').textContent=gameOnly?'クルーの大きさ':'Discordアイコンの大きさ';
   $('#horizontalNamePosition').closest('label').hidden=$('#orientation').value!=='horizontal';$('#verticalNamePosition').closest('label').hidden=$('#orientation').value!=='vertical';
   $('#mapping-description').textContent=gameOnly?'この方式ではゲームの参加者を自動で表示します。':'DiscordユーザーIDで対応づけ・自動保存';
-  for(const key of ['bounceSpeaking','dimIdle','showCharacter','avatarShape','motionHeight','motionSpeed','speakingOutline']){$('#'+key).disabled=creatingPreset||gameOnly;$('#'+key).closest('label').hidden=gameOnly;}
+  for(const key of ['bounceSpeaking','dimIdle','showCharacter','avatarShape','motionHeight','motionSpeed']){$('#'+key).disabled=creatingPreset||gameOnly;$('#'+key).closest('label').hidden=gameOnly;}
   for(const key of ['motionHeight','motionSpeed'])$('#'+key).closest('label').hidden=gameOnly||!$('#bounceSpeaking').checked;$('#member-filter-bar').hidden=gameOnly;$('#member-filter').disabled=demo||creatingPreset;
   $('#game-only-note').hidden=!gameOnly;$('#mapping-table').hidden=gameOnly;$('#mapping-hint').hidden=gameOnly;
   $('#preview-speaking-label').hidden=gameOnly;$('#streamkit-panel').hidden=false;$('#obs-setup-panel').hidden=gameOnly;$('#game-overlay-bar').hidden=!gameOnly;$('#open-overlay').hidden=!gameOnly;
@@ -164,12 +167,22 @@ $('#mapping-coverage').onclick=()=>{if($('#mapping-coverage').disabled)return;op
 function moveMember(source,target){const from=draft.findIndex(l=>l.gameKey===source),to=draft.findIndex(l=>l.gameKey===target);if(from<0||to<0||from===to)return;const [item]=draft.splice(from,1);draft.splice(to,0,item);edited();table();toast('配信順を変更しました。');}
 function endMemberDrag(){memberDragKey='';document.querySelectorAll('#mapping-rows .drop-before,#mapping-rows .drop-after').forEach(row=>row.classList.remove('drop-before','drop-after'));}
 function gameRows(){return [...draft.map(link=>({link,player:state.game.players.find(p=>p.key===link.gameKey)})),...state.game.players.filter(p=>!draft.some(link=>link.gameKey===p.key)).map(player=>({player,link:null}))].sort((a,b)=>Number(!!b.player)-Number(!!a.player));}
+function clearDuplicateMatch(){duplicateMatch=null;$('#member-duplicate-notice').hidden=true;document.querySelectorAll('.member-id-match').forEach(row=>row.classList.remove('member-id-match'));}
+function showDuplicateMatch(link){
+ duplicateMatch={key:link.gameKey,id:link.discordId};memberFilter='all';$('#member-filter').value='all';table();
+ const target=[...document.querySelectorAll('#mapping-rows tr')].find(row=>row.dataset.gameKey===link.gameKey);
+ const name=state.game.players.find(p=>p.key===link.gameKey)?.name||link.gameName||'保存済みメンバー';
+ const notice=$('#member-duplicate-notice');notice.hidden=false;$('#member-duplicate-text').textContent='入力したIDは「'+name+'」に登録済みです。';
+ const reveal=()=>{target?.scrollIntoView({block:'center',behavior:'smooth'});target?.focus({preventScroll:true});};$('#member-duplicate-show').onclick=reveal;reveal();
+}
+$('#member-duplicate-close').onclick=clearDuplicateMatch;
 function table(){
+ if(duplicateMatch&&!draft.some(l=>l.gameKey===duplicateMatch.key&&l.discordId===duplicateMatch.id))clearDuplicateMatch();
   const allRows=gameRows(),demo=state.mode==='demo',streamkit=true,rows=demo||memberFilter==='all'?allRows:allRows.filter(({link,player})=>memberFilter==='hidden'?!memberDisplayed(link):!!memberIssue(link,player));$('#mapping-empty').hidden=rows.length>0;
   const filtered=memberFilter!=='all'&&!demo;$('#mapping-empty strong').textContent=filtered?'該当するメンバーはいません':'ゲームのロビーに参加してください';$('#mapping-empty p').hidden=filtered;$('#mapping-empty button').hidden=filtered;
   $('#mapping-rows').replaceChildren(...rows.map(({link,player})=>{
     const tr=document.createElement('tr'),td=document.createElement('td'),key=player?.key||link.gameKey;
-    tr.dataset.gameKey=key;tr.dataset.gamePresent=String(!!player);const displayName=player?.name||link?.gameName||'保存済みメンバー';
+    tr.dataset.gameKey=key;if(duplicateMatch?.key===key){tr.classList.add('member-id-match');tr.tabIndex=-1;}tr.dataset.gamePresent=String(!!player);const displayName=player?.name||link?.gameName||'保存済みメンバー';
     const chip=document.createElement('span');chip.className='game-chip';if(player)appendCharacter(chip,player);
     const name=document.createElement('span');name.className='player-name';name.textContent=displayName;name.draggable=!!link&&!demo&&!creatingPreset;name.title=name.draggable?'ドラッグで配信順を変更':'';
     name.ondragstart=event=>{if(!name.draggable)return;memberDragKey=key;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',key);};name.ondragend=()=>{endMemberDrag();table();};
@@ -183,7 +196,7 @@ function table(){
     const members=[...state.discord.members];if(link&&!members.some(m=>m.id===link.discordId))members.push({id:link.discordId,name:(link.label||link.gameName||'保存済み参加者')+'（通話に不在）'});
     for(const member of members){const option=document.createElement('option');option.value=member.id;option.textContent=member.name;select.append(option);}}select.value=streamkit?'':link?.discordId||'';select.disabled=demo;select.hidden=streamkit&&!!link;
     const memberCell=document.createElement('td'),memberField=document.createElement('div');memberField.className='member-field';memberField.append(select);if(streamkit&&link){const registered=document.createElement('span');registered.className='member-registered';registered.textContent='登録済み';memberField.append(registered);}memberCell.append(memberField);tr.append(memberCell);
-    function unlink(){draft=draft.filter(l=>l.gameKey!==key);edited();table();toast('対応づけを解除しました。自動保存します。');}
+    function unlink(){clearDuplicateMatch();draft=draft.filter(l=>l.gameKey!==key);edited();table();toast('対応づけを解除しました。自動保存します。');}
     if(link){const remove=document.createElement('button');remove.type='button';remove.className='unlink-button';remove.textContent='解除';remove.setAttribute('aria-label',displayName+'の対応づけを解除');remove.disabled=demo;remove.onclick=unlink;memberField.append(remove);}
     const label=document.createElement('input');label.value=link?.label||'';label.placeholder='Discord名を使用';label.maxLength=80;label.disabled=demo||!(link||select.value);label.setAttribute('aria-label',displayName+'の配信用の名前');const labelCell=document.createElement('td');labelCell.append(label);tr.append(labelCell);
     const visible=document.createElement('span');visible.className='member-visibility';visible.dataset.gameKey=key;visible.setAttribute('aria-label',displayName+'の表示状態');const visibleCell=document.createElement('td');visibleCell.append(visible);tr.append(visibleCell);
@@ -192,7 +205,7 @@ function table(){
       const previous=draft.find(l=>l.gameKey===key);
       select.value=select.value.trim();
       if(streamkit&&select.value&&!/^[0-9]{15,22}$/.test(select.value)){toast('ユーザーIDは15〜22桁の数字で入力してください。');select.value=previous?.discordId||'';return;}
-      if(select.value&&draft.some(l=>l.gameKey!==key&&l.discordId===select.value)){toast('そのDiscord参加者は別のプレイヤーに設定されています。');select.value=previous?.discordId||'';return;}
+      const duplicate=select.value&&draft.find(l=>l.gameKey!==key&&l.discordId===select.value);if(duplicate){select.value='';showDuplicateMatch(duplicate);return;}clearDuplicateMatch();
       if(!select.value){unlink();return;}ensure().discordId=select.value;
       label.disabled=demo||!select.value;detail.textContent=select.value?'対応づけ済み':'Discord参加者を選択';edited();table();
     };
@@ -222,7 +235,6 @@ function receive(next){
   $('#game-status').title=demo?'表示確認用の架空メンバー':next.reader?.message||'Among Usの起動を待っています';
   $('#notice').hidden=true;$('#notice').textContent='';$('#demo').textContent=demo?'実際の接続に戻る':'デモを試す';
   for(const key of settingKeys)$('#'+key).disabled=false;
-  $('.life-help').textContent=!demo&&next.game.online&&!next.game.lifeTracking?'会議情報を確認できないため、死亡マークの自動更新を保留しています。':'死亡は会議開始時、追放は会議終了後の確定時に更新します。NebulaのMADMATE巻き添えと、SNRの道連れ・後追いは次の会議開始時に反映します。途中起動時は次の会議から同期します。';
   $('#overlay-url').value=next.overlayUrl;
   const gameOnly=next.preset.settings.displaySource==='game';
   const participants=next.game.online||demo?next.game.players:[],registered=new Set(next.preset.links.filter(l=>/^[0-9]{15,22}$/.test(l.discordId)).map(l=>l.gameKey));

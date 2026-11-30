@@ -27,7 +27,7 @@ test('Voice URLを共通保存・再読込・コピーし、見た目を切り�
 test('不正URLを拒否し、表示先の保存で見た目の未保存変更を確定しない',()=>fixture(async({app,page})=>{
  await fillUrl(page,'https://example.com/overlay/voice/123456789012345678/234567890123456789');assert.equal(await page.locator('#save-streamkit').isDisabled(),false);
  await page.locator('#save-streamkit').click();assert.equal(app.store.current.streamkitUrl,'');await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('公式Streamkit'));assert.match(await page.locator('#toast').innerText(),/公式Streamkit/);
- await fillUrl(page,url);await page.getByRole('tab',{name:'配信画面',exact:true}).click();await page.locator('.display-options>summary').click();await page.locator('#size').fill('130');await page.locator('#size').dispatchEvent('input');
+ await fillUrl(page,url);await page.getByRole('tab',{name:'配信画面',exact:true}).click();await page.locator('#size').fill('130');await page.locator('#size').dispatchEvent('input');
  await page.getByRole('tab',{name:'初期設定',exact:true}).click();await save(page);assert.equal(app.store.current.settings.size,80);assert.equal(app.store.current.streamkitUrl,url);assert.equal(await page.locator('#save-label').innerText(),'未保存の変更があります');
  await page.getByRole('tab',{name:'配信画面',exact:true}).click();await page.locator('#save-display').click();await page.waitForFunction(()=>document.querySelector('#save-label').textContent==='保存済み');assert.equal(app.store.current.settings.size,130);assert.equal(app.store.current.streamkitUrl,url);
 }));

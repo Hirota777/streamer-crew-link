@@ -20,7 +20,7 @@ async function fixture(run){
  }finally{await browser.close();app.shutdown();await rm(dir,{recursive:true,force:true});}
 }
 test('保存要求が遅れても、別画面で選択したプリセットを上書きしない',()=>fixture(async({app,page,post,b})=>{
- await page.locator('.display-options>summary').click();await page.locator('#size').fill('120');await page.locator('#size').dispatchEvent('input');
+ await page.locator('#size').fill('120');await page.locator('#size').dispatchEvent('input');
  let release,signal;const gate=new Promise(r=>release=r),started=new Promise(r=>signal=r);
  await page.route('**/api/save',async route=>{signal();await gate;await route.continue()});
  try{
