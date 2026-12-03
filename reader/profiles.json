@@ -3715,5 +3715,64 @@
       248,
       56
     ]
+  },
+  "31042596E987D00A8A2F1E14A74EFF3F78ADC7852A0AB222D733340B833AA7F1": {
+    "Description": "Steam build 26576233",
+    "AllPlayerPtrOffsets": [
+      50142304,
+      184,
+      0,
+      32
+    ],
+    "AllPlayersOffsets": [
+      16
+    ],
+    "PlayerCountOffsets": [
+      24
+    ],
+    "PlayerListPtr": 32,
+    "AddPlayerPtr": 8,
+    "StringOffsets": [
+      16,
+      20
+    ],
+    "PlayerInfoStructOffsets": {
+      "OutfitsOffset": [
+        88,
+        24,
+        48
+      ],
+      "DisconnectedOffset": 100,
+      "IsDeadOffset": 120
+    },
+    "PlayerOutfitStructOffsets": {
+      "ColorIDOffset": 16,
+      "PlayerNameOffset": 64
+    },
+    "PlayerIdOffset": 56,
+    "MeetingHudPtr": [
+      50356040,
+      184,
+      0
+    ],
+    "MeetingHudCachePtrOffsets": [
+      16
+    ],
+    "MeetingHudStateOffsets": [
+      224
+    ],
+    "GameStateOffsets": [
+      50387624,
+      184,
+      0,
+      172
+    ],
+    "ExiledPlayerIdOffsets": [
+      50356040,
+      184,
+      0,
+      248,
+      56
+    ]
   }
 }

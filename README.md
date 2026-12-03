@@ -1,4 +1,4 @@
-# Streamer crew link v1.2.2
+# Streamer crew link v1.2.3
 
 Among Usの色・名前・生存状態をOBSに表示するWindows用の非公式配信補助ツールです。通常版・Nebula・SNRに対応します。Discord不要の「クルーのみ」と、公式Discord Streamkitの画像へ重ねる表示を選べます。
 
@@ -12,7 +12,7 @@ Among Usの色・名前・生存状態をOBSに表示するWindows用の非公�
 
 ## ダウンロードとインストール
 
-配布された `Streamer-crew-link-1.2.2-Windows-x64.msi` を使用します。公開済みの版は[リリース一覧](https://github.com/Hirota777/streamer-crew-link/releases)で確認できます。Windows 10以降の64ビット版向けです。Node.jsや.NETの別途導入は不要です。
+配布された `Streamer-crew-link-1.2.3-Windows-x64.msi` を使用します。公開済みの版は[リリース一覧](https://github.com/Hirota777/streamer-crew-link/releases)で確認できます。Windows 10以降の64ビット版向けです。Node.jsや.NETの別途導入は不要です。
 
 MSIは同じWindowsユーザーの `%LOCALAPPDATA%\Programs\Streamer crew link` にインストールし、旧公開版のアプリを置き換えます。新しい設定の保存先は `%APPDATA%\Streamer crew link` です。配信表示は更新中に止まるため、配信終了後に更新してください。
 
