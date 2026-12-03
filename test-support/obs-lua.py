@@ -27,7 +27,9 @@ local function data(value) local result={};for k,v in pairs(value) do result[k]=
 obslua={LOG_WARNING=1}
 local obs=obslua
 obs.script_log=function(_,text) records[#records+1]=text end
-obs.obs_data_create_from_json=function(text) if text=="control" then return data(control) elseif text=="style" then return data(style) end end
+local json_snapshots={}
+obs.obs_data_get_json=function(d)local key='snapshot-'..(#json_snapshots+1);json_snapshots[#json_snapshots+1]=key;local copy={};for k,v in pairs(d)do copy[k]=v end;json_snapshots[key]=copy;return key end
+obs.obs_data_create_from_json=function(text) if json_snapshots[text]then return data(json_snapshots[text])end; if text=="control" then return data(control) elseif text=="style" then return data(style) end end
 obs.obs_data_create=function() return data({}) end
 obs.obs_data_release=function(d) if tempdata[d] then datarefs=datarefs-1;tempdata[d]=nil else settingsrefs=settingsrefs-1 end end
 obs.obs_data_addref=function(_) settingsrefs=settingsrefs+1 end

@@ -7,6 +7,8 @@ local legacy_source, selection_settings = "", nil
 local pending_update, initializing, pending_since = false, false, 0
 local auto_source_uuid, creating_display = "", false
 local stable_renderer=nil
+local stable_applied_json=nil
+local stable_ack=nil
 local stable_requested_scene=""
 local owner_marker = "streamer-crew-link-streamkit"
 local restore_warning="元のソースが見つからないため復元を保留しています。ソースを戻すと復元します。復元情報は保持しています。"
@@ -20,6 +22,21 @@ local function read_json(filename, limit)
     local text = file:read(limit + 1); file:close()
     if not text or #text > limit then return nil end
     return obs.obs_data_create_from_json(text)
+end
+-- Re-send only confirmation when a same-revision file is lost/corrupted.
+-- This does not touch scene transforms, visibility, browser settings or CSS.
+local function repair_confirmation()
+    if not stable_ack then return true end
+    local existing=read_json(stable_ack.path,1024)
+    if existing then
+        local valid=obs.obs_data_get_int(existing,"schema")==1 and obs.obs_data_get_string(existing,"session")==stable_ack.session and obs.obs_data_get_string(existing,"revision")==stable_ack.revision and obs.obs_data_get_string(existing,"layoutRevision")==stable_ack.layout
+        obs.obs_data_release(existing);if valid then return true end
+    end
+    local file=io.open(stable_ack.path..".tmp","wb");if not file then return false end
+    local ok=pcall(function()assert(file:write(stable_ack.text));assert(file:close())end)
+    if not ok then pcall(function()file:close()end);return false end
+    os.remove(stable_ack.path)
+    return os.rename(stable_ack.path..".tmp",stable_ack.path)~=nil
 end
 local function source_settings(source)
     local data = obs.obs_source_get_settings(source)
@@ -54,6 +71,7 @@ local function owned_target()
 end
 local function restore()
     if stable_renderer then stable_renderer.stop() end
+    stable_applied_json=nil;stable_ack=nil
     if backup and applied then
         local source=owned_target()
         if not source then return false end -- Keep recovery data for undo/restart.
@@ -126,7 +144,11 @@ local function tick()
             end
         end
     end
-    if next_revision==revision and applied and stable_requested_scene=="" and not(stable_renderer and stable_renderer.needsRepair()) then last_alive=stamp;last_warning=""; obs.obs_source_release(source); return end
+    if next_revision==revision and applied and stable_requested_scene=="" and not(stable_renderer and stable_renderer.needsRepair()) then
+        obs.obs_source_release(source)
+        if repair_confirmation()then last_alive=stamp;last_warning="" else warn("OBSの反映確認を保存できません。再試行します。")end
+        return
+    end
     local folder=control_path:match("^(.*[/\\])") or ""
     local style=read_json(folder.."streamkit-style.json",8*1024*1024)
     if not style then obs.obs_source_release(source);hold_display(); return end
@@ -144,8 +166,39 @@ local function tick()
         local aw,ah=obs.obs_data_get_int(atlas,"width"),obs.obs_data_get_int(atlas,"height");obs.obs_data_release(atlas)
         if aw<40 or aw>8192 or ah<40 or ah>8192 then obs.obs_data_release(style);obs.obs_source_release(source);return end
         if not backup then backup=current;owned_source=obs.obs_source_get_name(source);owned_uuid=target_uuid end
+        local session=obs.obs_data_get_string(style,"syncSession")
+        local ack_path=folder.."streamkit-applied.json"
+        local ack_text='{"schema":1,"session":"'..session..'","revision":"'..style_revision..'","layoutRevision":"'..layout_id..'"}'
+        if session~="" then
+            if #session~=32 or not session:match("^[a-f0-9]+$") or #style_revision~=24 or not style_revision:match("^[a-f0-9]+$") then obs.obs_data_release(style);obs.obs_source_release(source);warn("表示情報を確認してください。");return end
+            -- Stage a complete confirmation before touching scene placement. Readers
+            -- see it only after a successful apply and rename, never a partial write.
+            local ack=io.open(ack_path..".tmp","wb")
+            local saved=ack and pcall(function()
+                assert(ack:write(ack_text));assert(ack:close())
+            end)
+            if not saved then
+                if ack then pcall(function()ack:close()end)end
+                obs.obs_data_release(style);obs.obs_source_release(source);warn("OBSの反映確認を保存できません。保存先を確認してください。");return
+            end
+        end
         local ok,result=pcall(stable_renderer.apply,source,style,backup.css,stable_requested_scene)
-        if ok and result then applied=current;stable_requested_scene="" end
+        if session~="" and ok and result then
+            -- Windows rename does not replace an existing destination. A reader
+            -- encountering the brief missing file keeps its last confirmed frame.
+            os.remove(ack_path)
+            local published=os.rename(ack_path..".tmp",ack_path)
+            if not published then ok=false;result="OBSの反映確認を保存できません。再試行します。" end
+        end
+        if session~="" and not(ok and result)then
+            -- Apply can fail after touching an earlier item/scene. Restore the
+            -- previous plan on every failure, not only confirmation failures.
+            local previous=stable_applied_json and obs.obs_data_create_from_json(stable_applied_json)or nil
+            local restored=false
+            if previous then local good,value=pcall(stable_renderer.apply,source,previous,backup.css,"");restored=good and value;obs.obs_data_release(previous)end
+            if not restored then pcall(stable_renderer.stop)end
+        end
+        if ok and result then applied=current;stable_requested_scene="";stable_applied_json=obs.obs_data_get_json(style);stable_ack=session~=""and{path=ack_path,text=ack_text,session=session,revision=style_revision,layout=layout_id}or nil end
         obs.obs_data_release(style);obs.obs_source_release(source)
         if ok and result then revision=style_revision;last_alive=stamp;last_warning="" else warn(ok and "表示グループの準備を待っています。" or tostring(result)) end
         return
@@ -182,7 +235,10 @@ end
 function create_crew_display(props, property)
     if creating_display then return false end
     if not selection_settings or not uuid_api() then warn("OBS 29.1以降でスクリプトを読み込み直してください。");return false end
-    local control=read_json(control_path,4096)
+    -- Recovery may block script_update before control_path is initialized.
+    -- The explicit create action must validate the current selected file first.
+    local create_control_path=obs.obs_data_get_string(selection_settings,"control")
+    local control=read_json(create_control_path,4096)
     if not control then warn("先にアプリでURLを保存し、OBS連携を開始してください。");return false end
     local active=obs.obs_data_get_bool(control,"active")
     local stamp=obs.obs_data_get_int(control,"updatedAt")/1000
@@ -190,7 +246,7 @@ function create_crew_display(props, property)
     local current_revision=obs.obs_data_get_string(control,"revision")
     obs.obs_data_release(control)
     if schema~=1 or not active or math.abs(os.time()-stamp)>10 then warn("先にアプリでOBS連携を開始してください。");return false end
-    local folder=control_path:match("^(.*[/\\])") or ""
+    local folder=create_control_path:match("^(.*[/\\])") or ""
     local style=read_json(folder.."streamkit-style.json",8*1024*1024)
     if not style then warn("アプリの連携ファイルを確認してください。");return false end
     local url,css=obs.obs_data_get_string(style,"url"),obs.obs_data_get_string(style,"css")
@@ -249,6 +305,7 @@ function create_crew_display(props, property)
         obs.obs_source_release(source);obs.obs_source_release(scene_source);creating_display=false;warn("シーンに配信表示を追加できません。");return false
     end
     auto_source_uuid=obs.obs_source_get_uuid(source);target_uuid=auto_source_uuid;legacy_source=""
+    control_path=create_control_path
     enabled=true;resize=true;paused=false;pending_update=false;last_warning="";last_alive=stamp
     obs.obs_data_set_string(selection_settings,"auto_source_uuid",auto_source_uuid)
     obs.obs_data_set_string(selection_settings,"source_uuid",target_uuid)

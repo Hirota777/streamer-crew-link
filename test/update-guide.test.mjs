@@ -22,3 +22,12 @@ test('保存上限を超える更新は終了前に拒否し、元の未確認�
  assert.equal(await readFile(guide.file,'utf8'),before);assert.equal(await readFile(path.join(dir,'post-update-pending.json'),'utf8'),pending);
  await guide.acknowledge('task-0-0');await assert.doesNotReject(guide.prepare({...info('1.22.0'),actions:[task('one-more','1.22.0')]},guide.current));
 });
+
+test('新しい案内が明示的に終了させた古い手順だけを引き継がず、未確認の別手順は保持する',async()=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'guide-retired-'));const first={...info('1.2.4'),actions:[task('old-obs','1.2.4'),task('unrelated','1.2.4')]};
+ const a=new UpdateGuide(dir,'1.2.4');await a.load({bundledInfo:first,hadSettings:true});
+ const next={...info('1.2.5'),actions:[{...task('old-obs','1.2.4'),through:'1.2.4'},task('reset-obs','1.2.5')]};
+ await a.prepare(next,'1.2.4');const b=new UpdateGuide(dir,'1.2.5');await b.load();
+ assert.deepEqual(b.view().actions.map(a=>a.id).sort(),['reset-obs','unrelated']);
+ await b.acknowledge('reset-obs');await assert.rejects(b.dismiss());await b.acknowledge('unrelated');await b.dismiss();
+});

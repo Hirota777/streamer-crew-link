@@ -24,7 +24,7 @@ obs.obs_data_array_create=function()return {}end
 obs.obs_data_array_push_back=function(a,d)local copy={};for k,v in pairs(d)do copy[k]=v end;a[#a+1]=copy end
 obs.obs_data_set_array=function(d,k,a)d[k]=a end
 local root,pool={id="root",kind="scene",items={}},{ };pool.root=root;source.id=sourceUuid;source.kind="browser_source";pool[sourceUuid]=source
-local originalItem={source=source,visible=true,pos={x=7,y=8}};root.items[1]=originalItem
+local originalItem={id=-1,parent=root,source=source,visible=true,pos={x=7,y=8}};root.items[1]=originalItem
 obs.obs_get_source_by_uuid=function(id)local s=pool[id];if s then refs=refs+1 end;return s end
 obs.obs_get_source_by_name=function(name)if name=="test" then refs=refs+1;return source end;for _,s in pairs(pool)do if s.name==name then refs=refs+1;return s end end end
 obs.obs_source_get_uuid=function(s)return s.id end
@@ -42,8 +42,8 @@ obs.vec2=function()return {}end
 obs.obs_transform_info=function()return {}end
 obs.obs_sceneitem_set_pos=function(i,p)assert(not i.removed,'stale scene item position');i.pos=p end
 obs.obs_sceneitem_set_alignment=function()end
-obs.obs_sceneitem_get_info=function(i,info)info.pos=i.pos end
-obs.obs_sceneitem_set_info=function(i,info)i.pos=info.pos end
+obs.obs_sceneitem_get_info=function(i,info)info.pos={x=i.pos and i.pos.x or 0,y=i.pos and i.pos.y or 0};info.scale=i.scale or {x=1,y=1};info.bounds={x=0,y=0};info.rot=i.rot or 0;info.alignment=i.alignment or 5 end
+obs.obs_sceneitem_set_info=function(i,info)i.pos=info.pos;i.scale=info.scale;i.rot=info.rot;i.alignment=info.alignment end
 obs.obs_sceneitem_crop=function()return {}end
 obs.obs_sceneitem_set_crop=function(i,c)assert(not i.removed,'stale scene item crop');i.crop=c end
 local nextid,nextitem=0,0
@@ -51,6 +51,23 @@ obs.obs_sceneitem_get_id=function(i)return i.id end
 obs.obs_scene_add=function(scene,s)nextitem=nextitem+1;local i={id=nextitem,source=s,parent=scene,visible=true};scene.items[#scene.items+1]=i;return i end
 obs.obs_scene_add_group=function(scene,name)nextid=nextid+1;local g={id="group"..nextid,name=name,kind="group",items={}};pool[g.id]=g;return obs.obs_scene_add(scene,g)end
 obs.obs_sceneitem_group_get_scene=function(i)return i.source.items and i.source end
+obs.obs_scene_find_source_recursive=function(scene,name)for _,i in ipairs(scene.items)do if obs.obs_source_get_name(i.source)==name then return i end;local g=obs.obs_sceneitem_group_get_scene(i);if g then local found=obs.obs_scene_find_source_recursive(g,name);if found then return found end end end end
+local sceneRefreshes=0
+obs.obs_scene_add_group2=function(scene,name,signal)local item=obs.obs_scene_add_group(scene,name);if signal then sceneRefreshes=sceneRefreshes+1 end;return item end
+obs.obs_scene_get_source=function(scene)return scene end
+obs.obs_source_get_signal_handler=function(s)return s end
+obs.calldata_create=function()return {}end
+obs.calldata_set_ptr=function(d,k,v)d[k]=v end
+obs.signal_handler_signal=function(s,name,d)assert(name=='refresh' and d.scene==s);sceneRefreshes=sceneRefreshes+1 end
+obs.calldata_destroy=function()end
+
+obs.obs_sceneitem_defer_group_resize_begin=function(i)i.deferred=(i.deferred or 0)+1 end
+obs.obs_sceneitem_defer_group_resize_end=function(i)i.deferred=i.deferred-1;assert(i.deferred>=0)end
+obs.obs_sceneitem_group_add_item=function(group,item)
+ assert(group.source~=item.source,'group cannot contain itself')
+ for n,i in ipairs(item.parent.items)do if i==item then table.remove(item.parent.items,n);break end end
+ item.parent=group.source;group.source.items[#group.source.items+1]=item
+end
 obs.obs_sceneitem_remove=function(i)for n,v in ipairs(i.parent.items)do if v==i then table.remove(i.parent.items,n);i.removed=true;return end end end
 obs.obs_source_create=function(kind,name,d)nextid=nextid+1;local s={id="graphics"..nextid,name=name,kind=kind};for k,v in pairs(d)do s[k]=v end;pool[s.id]=s;refs=refs+1;return s end
 local nativeUpdate=obs.obs_source_update

@@ -5,7 +5,7 @@
 <div class="shell">
   <header class="app-header">
     <a class="brand" href="#preview"><span class="brand-mark"><span data-character="#38FEDB" aria-hidden="true"></span></span><span>Streamer crew link<small>Among Us 配信補助</small></span></a>
-    <div class="header-actions"><span class="version">v1.2.2</span><button id="copy-game-url" class="primary small">表示URLをコピー</button><button id="demo" class="secondary small">デモを試す</button></div>
+    <div class="header-actions"><span class="version">v1.2.5</span><button id="copy-game-url" class="primary small">表示URLをコピー</button><button id="demo" class="secondary small">デモを試す</button></div>
   </header>
     <section class="status-grid" aria-label="現在の接続状態">
       <article><div class="status-heading"><span>ゲーム</span><span id="game-count" class="status-count">0人</span></div><div class="status-value"><i id="game-dot"></i><strong id="game-status">起動を待っています</strong></div></article>
@@ -56,7 +56,8 @@
         </div>
       </section>
       <section class="panel streamkit-panel" id="obs-setup-panel" aria-labelledby="obs-sync-title"><div class="panel-heading"><h1 id="obs-sync-title">OBSへ重ね合わせ</h1></div><div class="connection-body">
-        <p>OBSの「ツール → スクリプト」で streamer-crew-link.lua を追加し、「配信表示を作成」を押します（初回のみ・OBS 29.1以降）。</p>
+        <p>OBSの「ツール → スクリプト」で streamer-crew-link.lua を追加し、「配信表示を作成」を押します（OBS 29.1以降）。</p>
+        <details class="setup-help"><summary>今回の更新後のOBS再設定</summary><ol><li>配信終了後、OBSの「ツール → スクリプト」から本ツールのstreamer-crew-link.luaを削除します。</li><li>各シーンの本ツールが作成した表示グループ・制御用ソース・残った生成ソースを削除します。</li><li>アプリでOBS連携を開始し、現在のスクリプトを追加し直して「配信表示を作成」を押します。</li><li>位置・拡大率を調整します。アプリの保存設定は保持します。</li></ol><p>他のツールのスクリプトやゲーム画面・カメラ等は削除しません。</p></details>
         <div class="actions"><button id="obs-toggle" class="secondary small" disabled>連携を再開</button><button id="obs-script-copy" class="secondary small" disabled>スクリプトの場所をコピー</button><button id="obs-folder" class="secondary small" disabled>連携フォルダーを開く</button></div><p id="obs-sync-state" role="status">停止中</p>
         <label class="check"><input id="autoStartObs" type="checkbox">設定済みならOBS連携を自動で開始する</label><details class="setup-help"><summary>ユーザーIDの登録・連携の注意</summary><p>Discordの設定 → 詳細設定 → 開発者モードを有効にし、参加者を右クリック → ユーザーIDをコピー。「メンバー」で登録してください。</p><p>未登録・表示OFF・識別できない初期アバターは表示しません。停止時は元のOBS設定に戻します。OBS側の手動編集で同期が止まります。</p></details>
       </div></section>

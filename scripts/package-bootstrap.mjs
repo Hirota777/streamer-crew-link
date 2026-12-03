@@ -18,7 +18,9 @@ await fs.copyFile(path.join(root,'launcher/release/Streamer crew link.exe'),path
 await fs.writeFile(path.join(output,'bootstrap.json'),JSON.stringify({schema:1,product:'streamer-crew-link',protocol:1,seedVersion:pkg.version,seedSha256:sha(await fs.readFile(update))}));
 for(const file of ['README.md','PRIVACY.md','TERMS.md','POLICIES.md','ASSET-NOTICES.md','OPERATIONS.md','LICENSE-APPLICATION.txt','THIRD-PARTY-NOTICES.md','LICENSE-AmongUsCapture-Players.txt','LICENSE','LICENSES.chromium.html'])await fs.copyFile(path.join(runtime,file),path.join(output,file));
 for(const file of ['LICENSE.txt','ThirdPartyNotices.txt'])await fs.copyFile(path.join(root,'third_party/dotnet',file),path.join(output,file==='LICENSE.txt'?'LICENSE-dotnet.txt':'THIRD-PARTY-NOTICES-dotnet.txt'));
-await fs.cp(path.join(runtime,'third-party-sources'),path.join(output,'third-party-sources'),{recursive:true});await fs.writeFile(path.join(output,'LICENSE-CHECK.json'),JSON.stringify({schema:2,role:'bootstrap',runtimeNotices:'seed.zip',dotnetNotices:['LICENSE-dotnet.txt','THIRD-PARTY-NOTICES-dotnet.txt']}));
+// FFmpeg's complete corresponding sources stay inside seed.zip and the installed runtime.
+// Do not duplicate the same source archive beside the seed.
+await fs.writeFile(path.join(output,'LICENSE-CHECK.json'),JSON.stringify({schema:2,role:'bootstrap',runtimeNotices:'seed.zip',runtimeSources:'seed.zip/third-party-sources',dotnetNotices:['LICENSE-dotnet.txt','THIRD-PARTY-NOTICES-dotnet.txt']}));
 await fs.copyFile(path.join(root,'release-info.json'),path.join(root,'dist',`Streamer-crew-link-${pkg.version}-update-info.json`));
 const initial=path.join(root,'dist',`Streamer-crew-link-${pkg.version}-Windows-x64.zip`);run('dotnet',[archiveTool,output,initial]);
 for(const [file,suffix]of [[update,'update-SHA256'],[initial,'SHA256']])await fs.writeFile(path.join(root,'dist',`Streamer-crew-link-${pkg.version}-${suffix}.txt`),sha(await fs.readFile(file))+'  '+path.basename(file)+'\n');

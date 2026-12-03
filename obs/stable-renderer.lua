@@ -2,8 +2,12 @@
 local M={}
 function M.new(obs,settings)
  local owner='streamer-crew-link-stable-v1'
- local state={master=obs.obs_data_get_string(settings,'stable_master_uuid'),atlas_uuid=obs.obs_data_get_string(settings,'stable_atlas_uuid'),layer_uuid=obs.obs_data_get_string(settings,'stable_layer_uuid'),records={},layout=''}
+ local state={master=obs.obs_data_get_string(settings,'stable_master_uuid'),atlas_uuid=obs.obs_data_get_string(settings,'stable_atlas_uuid'),layer_uuid=obs.obs_data_get_string(settings,'stable_layer_uuid'),records={},hidden={},layout=''}
  local function uuid(s)return obs.obs_source_get_uuid(s)end
+ local function refresh_scene(scene)
+  local d=obs.calldata_create();obs.calldata_set_ptr(d,'scene',scene)
+  obs.signal_handler_signal(obs.obs_source_get_signal_handler(obs.obs_scene_get_source(scene)),'refresh',d);obs.calldata_destroy(d)
+ end
  local function source(id)if id and id~='' then return obs.obs_get_source_by_uuid(id)end end
  local function owned(s,master)
   local d=obs.obs_source_get_settings(s)
@@ -49,7 +53,7 @@ function M.new(obs,settings)
  local function tag(s)local d=obs.obs_data_create();obs.obs_data_set_string(d,'crew_link_owner',owner);obs.obs_data_set_string(d,'crew_link_master',state.master);obs.obs_source_update(s,d);obs.obs_data_release(d)end
  local function record_from(d)
   local id=obs.obs_data_get_string(d,'scene_uuid');if id==''then return end
-  state.records[id]={scene_uuid=id,group_uuid=obs.obs_data_get_string(d,'group_uuid'),original_visible=obs.obs_data_get_bool(d,'original_visible'),last_visible=obs.obs_data_get_bool(d,'visible'),stopped=true,items={},layout=''}
+  state.records[id]={scene_uuid=id,group_uuid=obs.obs_data_get_string(d,'group_uuid'),original_visible=obs.obs_data_get_bool(d,'original_visible'),packed=obs.obs_data_get_bool(d,'packed'),last_visible=obs.obs_data_get_bool(d,'visible'),stopped=true,items={},layout=''}
  end
  array(settings,'stable_scenes',record_from)
  if not next(state.records)then
@@ -60,15 +64,49 @@ function M.new(obs,settings)
   local root=source(record.scene_uuid);if not root then return false end
   local scene=obs.obs_scene_from_source(root);local group=source(record.group_uuid)
   local lists={};local function enumerate(s)local list=obs.obs_scene_enum_items(s)or{};lists[#lists+1]=list;return list end
-  local ok,result=pcall(function()if scene then local item,parent=locate(scene,record.group_uuid,enumerate);local original=locate(scene,state.master,enumerate);return fn(parent or scene,group,item,original)end;return false end)
+  local ok,result=pcall(function()if scene then local item,parent=locate(scene,record.group_uuid,enumerate);local original=locate(scene,state.master,enumerate);if item then local inner=obs.obs_sceneitem_group_get_scene(item);if inner then original=find(enumerate(inner),state.master)or original end end;return fn(parent or scene,group,item,original)end;return false end)
   for i=#lists,1,-1 do obs.sceneitem_list_release(lists[i])end
   if group then obs.obs_source_release(group)end;obs.obs_source_release(root);if not ok then error(result)end;return result
  end
+ -- Remember only exact managed source/item identities; never delete orphaned items.
+ array(settings,'stable_hidden_items',function(d)
+  local entry={scene_uuid=obs.obs_data_get_string(d,'scene_uuid'),source_uuid=obs.obs_data_get_string(d,'source_uuid'),master_uuid=obs.obs_data_get_string(d,'master_uuid'),item_id=obs.obs_data_get_int(d,'item_id'),restored=true,visible=obs.obs_data_get_bool(d,'visible')}
+  state.hidden[entry.scene_uuid..':'..entry.item_id]=entry
+ end)
+ local function hidden_visibility(restore)
+  for key,entry in pairs(state.hidden)do
+   local root=source(entry.scene_uuid)
+   if root then
+    local scene=obs.obs_scene_from_source(root)or(type(obs.obs_group_from_source)=='function'and obs.obs_group_from_source(root))
+    if scene then with_items(scene,function(list)
+     local item=map_items(list)[entry.item_id]
+     if item and uuid(obs.obs_sceneitem_get_source(item))==entry.source_uuid and owned(obs.obs_sceneitem_get_source(item),entry.master_uuid)then
+      if restore then
+       if not entry.restored then if not obs.obs_sceneitem_visible(item)then visible(item,entry.visible);entry.restored=true else state.hidden[key]=nil end end
+      elseif entry.restored then visible(item,false);entry.restored=false
+      elseif obs.obs_sceneitem_visible(item)then state.hidden[key]=nil end
+     else state.hidden[key]=nil end
+    end)end
+    obs.obs_source_release(root)
+   end
+  end
+ end
+ local function hide_orphans(parent,scene_id,atlas_id,layer_id,master_id)
+  with_items(parent,function(list)for _,item in ipairs(list)do
+   local s=obs.obs_sceneitem_get_source(item);local id=uuid(s)
+   if(id==atlas_id or id==layer_id)and owned(s,master_id)then
+    local item_id=obs.obs_sceneitem_get_id(item);local key=scene_id..':'..item_id
+    if not state.hidden[key]then state.hidden[key]={scene_uuid=scene_id,source_uuid=id,master_uuid=master_id,item_id=item_id,visible=obs.obs_sceneitem_visible(item)}end
+    visible(item,false)
+   end
+  end end)
+ end
  function state.stop()
+  hidden_visibility(true)
   for _,record in pairs(state.records)do
    inspect(record,function(_,group,item,original)
     if group and item and owned(group,state.master)then if not record.stopped then record.last_visible=obs.obs_sceneitem_visible(item)end;visible(item,false)end
-    visible(original,record.original_visible);return true
+    if record.packed then visible(original,false)else visible(original,record.original_visible)end;return true
    end)
    record.stopped=true
   end
@@ -82,7 +120,7 @@ function M.new(obs,settings)
     if not group or not item or not owned(group,state.master)then return false end
     if not record.stopped then record.last_visible=obs.obs_sceneitem_visible(item)end
     local scene=obs.obs_sceneitem_group_get_scene(item);if not scene then return false end
-    return with_items(scene,function(list)return record.layout==state.layout and valid_graph(record,map_items(list))end)
+    return with_items(scene,function(list)return record.layout==state.layout and valid_graph(record,map_items(list))and(not record.packed or find(list,state.master)~=nil)end)
    end)
    if not good then return true end
   end
@@ -93,20 +131,30 @@ function M.new(obs,settings)
   local a=obs.obs_data_array_create()
   for _,record in pairs(state.records)do
    inspect(record,function(_,group,item)if group and item and owned(group,state.master)and not record.stopped then record.last_visible=obs.obs_sceneitem_visible(item)end;return true end)
-   local row=obs.obs_data_create();obs.obs_data_set_string(row,'scene_uuid',record.scene_uuid);obs.obs_data_set_string(row,'group_uuid',record.group_uuid);obs.obs_data_set_bool(row,'original_visible',record.original_visible);obs.obs_data_set_bool(row,'visible',record.last_visible~=false);obs.obs_data_array_push_back(a,row);obs.obs_data_release(row)
+   local row=obs.obs_data_create();obs.obs_data_set_string(row,'scene_uuid',record.scene_uuid);obs.obs_data_set_string(row,'group_uuid',record.group_uuid);obs.obs_data_set_bool(row,'original_visible',record.original_visible);obs.obs_data_set_bool(row,'packed',record.packed==true);obs.obs_data_set_bool(row,'visible',record.last_visible~=false);obs.obs_data_array_push_back(a,row);obs.obs_data_release(row)
    -- Retain the original single-scene fields for older trial settings.
    obs.obs_data_set_string(d,'stable_scene_uuid',record.scene_uuid);obs.obs_data_set_string(d,'stable_group_uuid',record.group_uuid);obs.obs_data_set_bool(d,'stable_original_visible',record.original_visible);obs.obs_data_set_bool(d,'stable_group_visible',record.last_visible~=false);obs.obs_data_set_bool(d,'stable_visibility_valid',true)
   end
   obs.obs_data_set_array(d,'stable_scenes',a);obs.obs_data_array_release(a)
+  local hidden=obs.obs_data_array_create()
+  for _,entry in pairs(state.hidden)do
+   local row=obs.obs_data_create()
+   for _,key in ipairs({'scene_uuid','source_uuid','master_uuid'})do obs.obs_data_set_string(row,key,entry[key])end
+   obs.obs_data_set_int(row,'item_id',entry.item_id);obs.obs_data_set_bool(row,'visible',entry.visible);obs.obs_data_array_push_back(hidden,row);obs.obs_data_release(row)
+  end
+  obs.obs_data_set_array(d,'stable_hidden_items',hidden);obs.obs_data_array_release(hidden)
  end
  function state.apply(master,style,base_css,requested_scene)
-  local refs,data,lists={},{},{}
+  local refs,data,lists,deferred={},{},{},{}
   local function keep(s)if s then refs[#refs+1]=s end;return s end
   local function object(parent,key)local d=obs.obs_data_get_obj(parent,key);if not d then error('表示情報がありません。')end;data[#data+1]=d;return d end
   local function enumerate(scene)local list=obs.obs_scene_enum_items(scene)or{};lists[#lists+1]=list;return list end
   local function body()
    local masterid=uuid(master)
-   if state.master~=''and state.master~=masterid then state.stop();state.records={};state.atlas_uuid='';state.layer_uuid='';state.layout=''end;state.master=masterid
+   if state.master~=''and state.master~=masterid then
+    state.stop()
+    for _,record in pairs(state.records)do if record.scene_uuid==requested_scene then inspect(record,function(parent)hide_orphans(parent,uuid(obs.obs_scene_get_source(parent)),state.atlas_uuid,state.layer_uuid,state.master);return true end)end end
+    state.records={};state.atlas_uuid='';state.layer_uuid='';state.layout=''end;state.master=masterid
    local layout=obs.obs_data_get_string(style,'layoutRevision');if #layout~=24 or not layout:match('^[a-f0-9]+$')then error('表示情報の識別子が不正です。')end
    local atlas,layer=object(style,'atlas'),object(style,'layer');local aw,ah=number(atlas,'width'),number(atlas,'height')
    local lw,lh,pw,ph=number(layer,'width'),number(layer,'height'),number(layer,'planeWidth'),number(layer,'planeHeight');local axis=obs.obs_data_get_string(layer,'axis');local url=obs.obs_data_get_string(layer,'url')
@@ -144,16 +192,21 @@ function M.new(obs,settings)
     else
      local original,original_parent=locate(scene,masterid,enumerate);local group=keep(source(record.group_uuid));if group and not owned(group,masterid)then error('表示グループの所有情報を確認できません。')end
      local groupitem=group and locate(scene,record.group_uuid,enumerate)or nil;local created=false
+     -- Removing this display from another scene must not stop valid scenes.
+     -- Only explicit create can register that scene again.
+     if not groupitem and not original then state.records[id]=nil
+     else
      if not groupitem then
       if not original then error('対象のブラウザーソースがあるシーンを確認してください。')end
+      hide_orphans(original_parent,uuid(obs.obs_scene_get_source(original_parent)),state.atlas_uuid,state.layer_uuid,masterid)
       -- Create beside the anchor in the same coordinate system. Parent group
       -- transforms then apply equally to both, without moving user content.
-      groupitem=obs.obs_scene_add_group(original_parent,unique('Streamer crew link 表示'));if not groupitem then error('表示グループを作成できません。')end
+      groupitem=obs.obs_scene_add_group2(original_parent,unique('Streamer crew link 表示'),true);if not groupitem then error('表示グループを作成できません。')end
       group=keep(obs.obs_source_get_ref(obs.obs_sceneitem_get_source(groupitem)));tag(group);record.group_uuid=uuid(group);invalidate(record);created=true
       local info=obs.obs_transform_info();(obs.obs_sceneitem_get_info2 or obs.obs_sceneitem_get_info)(original,info);(obs.obs_sceneitem_set_info2 or obs.obs_sceneitem_set_info)(groupitem,info)
      elseif not record.stopped then record.last_visible=obs.obs_sceneitem_visible(groupitem)end
      local group_scene=obs.obs_sceneitem_group_get_scene(groupitem);if not group_scene then error('表示グループを確認してください。')end
-     local children=enumerate(group_scene);local map=map_items(children)
+     local children=enumerate(group_scene);local internal_anchor=find(children,masterid);if internal_anchor then original=internal_anchor;original_parent=group_scene end;local map=map_items(children)
      local complete=record.layout==layout and not changed_sources and valid_graph(record,map)
      if complete then local count=0;for _ in pairs(record.items)do count=count+1 end;local expected=0;for _ in pairs(tiles)do expected=expected+1 end;complete=count==expected end
      if not complete then
@@ -166,15 +219,42 @@ function M.new(obs,settings)
      end
      crop(map[record.back],0,0,width,height,lw,lh);crop(map[record.front],axis=='x'and pw or 0,axis=='y'and ph or 0,width,height,lw,lh)
      for k,itemid in pairs(record.items)do local item=map[itemid];local p=placements[k];if p then place(item,p.x,p.y)end;visible(item,p~=nil)end
+     -- Only the app-created blank anchor belongs inside the managed group.
+     -- User-selected browser sources retain their original parent and recovery.
+     local anchor_data=obs.obs_source_get_settings(master)
+     local auto_anchor=obs.obs_data_get_string(anchor_data,'crew_link_owner')=='streamer-crew-link-streamkit'and obs.obs_data_get_string(anchor_data,'url')=='about:blank'
+     local anchor_width,anchor_height=math.max(1,obs.obs_data_get_int(anchor_data,'width')),math.max(1,obs.obs_data_get_int(anchor_data,'height'))
+     obs.obs_data_release(anchor_data)
+     if auto_anchor and internal_anchor then record.packed=true end
+     if auto_anchor and original and uuid(obs.obs_scene_get_source(original_parent))~=record.group_uuid and(record.packed or record.show_requested)then
+      local _,display_parent=locate(scene,record.group_uuid,enumerate)
+      if not display_parent or uuid(obs.obs_scene_get_source(original_parent))~=uuid(obs.obs_scene_get_source(display_parent))then error('制御用ソースを表示グループと同じ階層へ戻してください。')end
+      obs.obs_sceneitem_defer_group_resize_begin(groupitem);deferred[#deferred+1]=groupitem
+      obs.obs_sceneitem_group_add_item(groupitem,original)
+      -- A hidden full-size anchor must not enlarge the group bounds. It is
+      -- blank, cropped to one pixel, and follows the outer group's transform.
+      local info=obs.obs_transform_info();(obs.obs_sceneitem_get_info2 or obs.obs_sceneitem_get_info)(original,info)
+      info.pos.x=0;info.pos.y=0;info.scale.x=1;info.scale.y=1;info.rot=0;info.alignment=5;info.bounds_type=0;info.bounds.x=0;info.bounds.y=0
+      (obs.obs_sceneitem_set_info2 or obs.obs_sceneitem_set_info)(original,info)
+      crop(original,0,0,1,1,anchor_width,anchor_height)
+      visible(original,false);record.packed=true
+      obs.obs_sceneitem_defer_group_resize_end(groupitem);deferred[#deferred]=nil
+      if not created and not record.show_requested then refresh_scene(scene)end
+     end
      visible(original,false)
      if record.show_requested then visible(groupitem,true)
      elseif created or record.stopped then visible(groupitem,record.last_visible~=false)end
+     -- A group created without OBS's refresh signal can render yet stay absent
+     -- from the source tree. Refresh only structural repairs or explicit reuse.
+     if not created and (record.show_requested or not complete)then refresh_scene(scene)end
      record.last_visible=obs.obs_sceneitem_visible(groupitem);record.stopped=false;record.show_requested=false
+     end
     end
    end
-   state.layout=layout;return true
+   hidden_visibility(false);state.layout=layout;return true
   end
   local ok,result=pcall(body)
+  for i=#deferred,1,-1 do pcall(obs.obs_sceneitem_defer_group_resize_end,deferred[i])end
   for i=#lists,1,-1 do obs.sceneitem_list_release(lists[i])end
   for i=#data,1,-1 do obs.obs_data_release(data[i])end
   for i=#refs,1,-1 do obs.obs_source_release(refs[i])end

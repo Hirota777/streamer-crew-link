@@ -15,7 +15,7 @@
 
 ## FFmpegの対応ソース
 
-同じ配布ZIP内のthird-party-sources/FFmpeg-Electron-45.2.3-sources.zipに、FFmpegの全ソース、Electronの修正パッチ、Electronのソースアーカイブ、ビルド設定・版・ハッシュを含めています。アプリの「ライセンス」からも取得できます。プライベートGitHubの閲覧権限がなくても、アプリの配布ZIPを受け取った方は同梱ソースを利用できます。
+初回配布ZIPでは、内包するseed.zip内のthird-party-sources/FFmpeg-Electron-45.2.3-sources.zipに対応ソースを同梱しています。起動後の本体フォルダー（versions/app-<version>）および更新用ZIPでは、third-party-sources/FFmpeg-Electron-45.2.3-sources.zipにあります。このファイルに、FFmpegの全ソース、Electronの修正パッチ、Electronのソースアーカイブ、ビルド設定・版・ハッシュを含めています。アプリの「ライセンス」からも取得できます。プライベートGitHubの閲覧権限がなくても、アプリの配布ZIPを受け取った方は同梱ソースを利用できます。
 
 FFmpegはChromiumリビジョン9db86ce5b5b454dfc96c435f9f0723012980c37fに、Electron v45.2.3の公開パッチを適用したものです。README-SOURCES.txtにビルド・交換方法があります。互換性のある改変DLLへの交換と、そのデバッグのための解析など、LGPLが認める行為を本アプリの規約で禁止しません。交換後の動作・安全性を保証するものではありません。
 
