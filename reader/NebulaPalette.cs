@@ -72,7 +72,9 @@ sealed class NebulaPalette : IDisposable
         var body=type.GetStaticFieldByName("PlayerColors")!.ReadObject(domain).AsArray();
         var shadow=type.GetStaticFieldByName("ShadowColors")!.ReadObject(domain).AsArray();
         var visor=type.GetStaticFieldByName("VisorColors")!.ReadObject(domain).AsArray();
-        if(body.Length!=32||shadow.Length!=32||visor.Length!=32)throw new IOException("Unexpected Nebula palette layout");
+        // The mod version and a fixed 32-slot allocation do not identify compatibility.
+        // Accept the available slots when the three colour arrays agree.
+        if(body.Length<1||body.Length>256||shadow.Length!=body.Length||visor.Length!=body.Length)throw new IOException("Unexpected Nebula palette layout");
         var result=new Dictionary<int,Shade>();
         for(int i=0;i<body.Length;i++)result[i]=new Shade(Hex(body.GetStructValue(i)),Hex(shadow.GetStructValue(i)),Hex(visor.GetStructValue(i)));
         return result;

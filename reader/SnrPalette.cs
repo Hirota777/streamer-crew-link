@@ -5,15 +5,16 @@ using System.Text;
 // Inspect the installed assembly as data. Never load or execute mod code.
 static class SnrPalette
 {
-    internal const string VerifiedVersion="3.3.0.0";
     internal static Dictionary<int,NebulaPalette.Shade> Read(string file)
     {
         if(new FileInfo(file).Length>256*1024*1024)throw new IOException("SNR assembly is too large");
         using var stream=File.OpenRead(file);
         using var pe=new PEReader(stream);
         var metadata=pe.GetMetadataReader();var assembly=metadata.GetAssemblyDefinition();
-        if(metadata.GetString(assembly.Name)!="SuperNewRoles"||assembly.Version.ToString()!=VerifiedVersion)
-            throw new IOException("Unverified SNR version");
+        // Versions can change without changing the embedded colour format.
+        // Identify SNR and validate the resource itself instead of pinning a version.
+        if(metadata.GetString(assembly.Name)!="SuperNewRoles")
+            throw new IOException("Unexpected SNR assembly");
         foreach(var handle in metadata.ManifestResources){
             var resource=metadata.GetManifestResource(handle);
             if(metadata.GetString(resource.Name)!="SuperNewRoles.Resources.Color.csv")continue;

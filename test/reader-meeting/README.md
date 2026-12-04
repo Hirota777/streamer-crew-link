@@ -15,3 +15,9 @@ MADMATE timing classification uses a test-only probe in `../reader-meeting-probe
 `node incomplete-check.mjs <dotnet.exe> <test-probe.exe> <fixture Nebula.dll>` verifies missing player metadata, a null player state, and an unavailable source role. Each must retain the public alive state rather than publish a death. Restoring metadata in the same fixture process must classify the MADMATE collateral and continue to withhold it. Run both field and EVENTS_PROPERTY fixtures.
 
 The v1.2.0 parity checks also cover native-dead with Nebula Alive/Revived metadata (classification still pending), an uninitialized metadata-only assembly copy, and two initialized manager copies. Pending or ambiguous data must retain the previous public life state; an uninitialized copy must not prevent reading the one live owner. Resolving the ambiguity or completing the death metadata in the same process must resume classification without prematurely revealing the collateral death.
+
+## Version-independent colour arrays
+
+The colour reader accepts available slots instead of requiring exactly 32. Run `node palette-check.mjs <dotnet.exe> <Probe.dll> <fixture Nebula.dll>` after building `../reader-meeting-probe/Probe.csproj` and this fixture. The fixture may be built with `-p:AssemblyVersion=99.0.0.0` to confirm that a version number alone does not reject the same metadata shape; this is synthetic test metadata, not a verified released Nebula version.
+
+The 10 external-read cases cover 1/16/32/64/256 slots, empty and oversized arrays, mismatched shadow/visor lengths, and a non-finite RGB value. Test-only environment variables set array lengths. The usual fixture defaults remain 32, so the existing meeting/death checks remain unchanged. No game is started or modified.

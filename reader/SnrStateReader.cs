@@ -1,6 +1,6 @@
 using Microsoft.Diagnostics.Runtime;
 
-// SNR 3.3.0.0 metadata only. Role, killer, location and tasks are not read.
+// Public SNR meeting metadata, checked by field layout. Role, killer, location and tasks are not read.
 static class SnrStateReader
 {
     internal static SnrObservation Read(ClrRuntime runtime)

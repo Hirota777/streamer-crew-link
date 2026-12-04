@@ -8,7 +8,7 @@ if(args.FirstOrDefault() is "metadata-duplicate" or "active-duplicate"){
   type.GetField("instance").SetValue(null,Activator.CreateInstance(type));
  }
 }
-if(DynamicPalette.PlayerColors.Length!=32)throw new Exception();
+_=DynamicPalette.PlayerColors.Length;
 Nebula.Game.NebulaGameManager.instance=new();
 Nebula.Game.NebulaGameManager.instance.Configure(args.FirstOrDefault());
 Console.WriteLine(Environment.ProcessId);
@@ -19,7 +19,7 @@ while(Console.ReadLine()=="restore"){
 }
 GC.KeepAlive(duplicate);GC.KeepAlive(Nebula.Game.NebulaGameManager.instance);
 namespace Virial { public struct Color { public float R {get;set;} public float G {get;set;} public float B {get;set;} public float A {get;set;} } }
-namespace Nebula.Modules.Cosmetics { public static class DynamicPalette { public static readonly Virial.Color[] PlayerColors=Enumerable.Repeat(new Virial.Color{R=0.2f,G=0.4f,B=0.6f,A=1},32).ToArray(); public static readonly Virial.Color[] ShadowColors=Enumerable.Repeat(new Virial.Color{R=0.1f,G=0.2f,B=0.3f,A=1},32).ToArray(); public static readonly Virial.Color[] VisorColors=Enumerable.Repeat(new Virial.Color{R=1,G=1,B=0,A=1},32).ToArray(); } }
+namespace Nebula.Modules.Cosmetics { public static class DynamicPalette { static int Length(string suffix){return int.TryParse(Environment.GetEnvironmentVariable("SCL_TEST_PALETTE_"+suffix),out var n)?n:int.TryParse(Environment.GetEnvironmentVariable("SCL_TEST_PALETTE_SIZE"),out n)?n:32;} public static readonly Virial.Color[] PlayerColors=Enumerable.Repeat(new Virial.Color{R=Environment.GetEnvironmentVariable("SCL_TEST_INVALID_COLOUR")=="1"?float.NaN:0.2f,G=0.4f,B=0.6f,A=1},Length("BODY")).ToArray(); public static readonly Virial.Color[] ShadowColors=Enumerable.Repeat(new Virial.Color{R=0.1f,G=0.2f,B=0.3f,A=1},Length("SHADOW")).ToArray(); public static readonly Virial.Color[] VisorColors=Enumerable.Repeat(new Virial.Color{R=1,G=1,B=0,A=1},Length("VISOR")).ToArray(); } }
 
 namespace Nebula.Game { public class NebulaGameManager { public static NebulaGameManager instance; public Nebula.Game.Statistics.GameStatistics GameStatistics {get;private set;}=new(); public void Configure(string mode){allModPlayers[0]=new(new Nebula.Roles.Crewmate.Madmate.Instance(),new object());allModPlayers[1]=new(new object(),Nebula.Player.PlayerState.Embroiled);if(mode=="missing")allModPlayers.Remove(1);if(mode=="null-state")allModPlayers[1].MyState=null;if(mode=="alive-state")allModPlayers[1].MyState=Nebula.Player.PlayerState.Alive;if(mode=="revived-state")allModPlayers[1].MyState=Nebula.Player.PlayerState.Revived;if(mode=="null-role")allModPlayers[0]=new(null,new object());} private Dictionary<byte,Nebula.Player.PlayerModInfo> allModPlayers=new(){[0]=new(new Nebula.Roles.Crewmate.Madmate.Instance(),new object()),[1]=new(new object(),Nebula.Player.PlayerState.Embroiled),[2]=new(new object(),new object()),[3]=new(new object(),Nebula.Player.PlayerState.Embroiled),[4]=new(new object(),new object()),[5]=new(new object(),Nebula.Player.PlayerState.Embroiled)}; } }
 namespace Nebula.Game.Statistics { public class GameStatistics {
