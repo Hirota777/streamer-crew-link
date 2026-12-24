@@ -5,6 +5,7 @@ export function renderCrew(target,state){
   target.style.setProperty('--motion-height',(s.motionHeight??s.size*.08*(s.motionStrength==='subtle'?.5:s.motionStrength==='strong'?1.5:1))+'px');
   target.style.setProperty('--name-opacity',String((s.nameOpacity??92)/100));target.style.setProperty('--character-scale',String((s.characterScale??100)/100));target.style.setProperty('--badge-ratio',String((s.badgeSize??42)/100));target.classList.toggle('vertical',s.orientation==='vertical');
   const namePosition=s.orientation==='vertical'?(s.verticalNamePosition??'overlap'):(s.horizontalNamePosition??'below');
+  const crewRight=!gameOnly&&s.orientation==='vertical'&&s.verticalCrewPosition==='right';
   target.dataset.namePosition=namePosition;target.classList.toggle('color-background',s.colorBackground===true);target.classList.toggle('bounce-speaking',!gameOnly&&s.bounceSpeaking===true);target.classList.toggle('hide-character',!gameOnly&&s.showCharacter===false);
   const rows=state.rows.filter(r=>r.visible&&r.player&&(gameOnly||r.member));
   const existing=new Map([...target.children].map(item=>[item.crewKey,item]));
@@ -16,6 +17,7 @@ export function renderCrew(target,state){
     }
     item.classList.toggle('speaking',!gameOnly&&Boolean(r.member?.speaking));item.classList.toggle('dim-idle',!gameOnly&&Boolean(s.dimIdle));item.style.setProperty('--player-color',r.player.color);item.style.setProperty('--speaking-color',s.whiteSpeakingOutline!==false?'#ffffff':r.player.color);item.classList.toggle('has-player-color',r.player.colorKnown!==false&&/^#[\da-f]{6}$/i.test(r.player.color));
     const character=item.querySelector('.character'),wrap=item.querySelector('.avatar-wrap'),avatar=wrap.querySelector('.avatar');
+    wrap.style.order=crewRight?'-1':'';
     const characterKey=JSON.stringify([r.player.colorSource,r.player.color,r.player.colorId,r.player.shadowColor,r.player.visorColor,r.player.lifeState,r.player.colorKnown]);
     if(item.characterKey!==characterKey){character.replaceChildren();character.classList.remove('color-pending');character.removeAttribute('title');appendCharacter(character,r.player);item.characterKey=characterKey;}
     const avatarKey=gameOnly?null:JSON.stringify([r.member.avatar,r.member.name]);

@@ -74,3 +74,22 @@ test('発言枠は白が初期値で、クルー色と白を保存してOBSと�
   await new Promise(r=>setTimeout(r,1000));assert(JSON.parse(app.obsExport.outputStyleText).css.includes('border-color:'+hex+'!important;box-shadow:none'));
  }
 }));
+
+test('縦表示のクルーを左右に移し、保存・再読込と横表示への切替を確認する',()=>fixture(async({app,page})=>{
+ await page.locator('#appearance-layout').click();
+ const side=page.locator('#verticalCrewPosition');
+ assert.equal(await side.inputValue(),'left');
+ await side.selectOption('right',{timeout:4000});
+ await page.waitForFunction(()=>{
+   const a=document.querySelector('#preview-crew .Voice_avatar__scl');
+   return a&&parseFloat(getComputedStyle(a.closest('li'),'::before').left)>parseFloat(getComputedStyle(a).left);
+ },null,{timeout:4000});
+ await page.locator('#save-display').click();
+ await page.waitForFunction(()=>document.querySelector('#save-label').textContent==='保存済み');
+ assert.equal(app.store.current.settings.verticalCrewPosition,'right');
+ await page.reload();await page.waitForSelector('#preview-crew .Voice_avatar__scl');
+ await page.locator('#appearance-layout').click();assert.equal(await side.inputValue(),'right');
+ await page.locator('#orientation').selectOption('horizontal');assert.equal(await side.isVisible(),false);
+ await page.locator('#orientation').selectOption('vertical');assert.equal(await side.isVisible(),true);
+ await page.locator('#displaySource').selectOption('game');assert.equal(await side.isVisible(),false);
+}));

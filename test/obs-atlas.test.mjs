@@ -12,3 +12,24 @@ test('通常の15人までの設定範囲は描画面に収まり、人数変更
   const all=plan(s);for(const count of [0,1,11,15]){s.game.displayPlayers=s.preset.links.slice(0,count).map(l=>({key:l.gameKey,colorKnown:false,lifeState:'alive'}));const p=plan(s);assert(p.width<=p.layer.planeWidth&&p.height<=p.layer.planeHeight,JSON.stringify(s.preset.settings));assert.deepEqual(p.layer,all.layer);assert.equal(p.css,all.css);}
  }
 });
+
+test('縦の左右切り替えでOBSのクルーと死亡マークを移動し、横並びは変更しない',()=>{
+ const s=fixture(),cfg=s.preset.settings;
+ s.game.displayPlayers[0].lifeState='dead';
+ const horizontal=plan(s);
+ cfg.verticalCrewPosition='right';
+ assert.equal(plan(s).css,horizontal.css);
+ cfg.orientation='vertical';
+ for(const name of ['overlap','right']){
+  cfg.verticalNamePosition=name;
+  for(const side of ['left','right']){
+   cfg.verticalCrewPosition=side;
+   const result=plan(s),g=createObsStyle(s).layout,first=result.layerState.graphics[0];
+   assert.equal(first.crew.x,g.crewLeft);
+   assert.equal(first.crew.x,g.pad+(side==='right'?cfg.size+12:0));
+   assert.equal(g.avatarLeft,g.pad+(side==='left'?g.crewWidth+12:0));
+   assert.ok(first.badge.x>g.avatarLeft&&first.badge.x<g.avatarLeft+cfg.size);
+   assert.ok(first.crew.x+first.crew.width<=g.rowWidth);
+  }
+ }
+});
